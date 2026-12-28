@@ -444,8 +444,11 @@ export function nutritionTargets(profile: Profile, currentWeight: number | null,
   const maintenance = Math.round((basal * activityFactor[profile.activity]) / 10) * 10;
   const goal = profile.goal === "definicion" && avoidsDeficit(profile, now) ? "mantenimiento" : profile.goal;
   const kcal = Math.round((maintenance * goalFactor[goal]) / 10) * 10;
-  const protein = Math.round(weight * (goal === "definicion" ? 2.2 : 1.8));
-  const fat = Math.round(weight * (goal === "definicion" ? 0.8 : 0.9));
+  // La grasa casi no pide proteina: de lo que pasa del indice de masa corporal 25 cuenta una cuarta parte.
+  const reference = 25 * (profile.heightCm / 100) ** 2;
+  const lean = weight > reference ? reference + (weight - reference) * 0.25 : weight;
+  const protein = Math.round(lean * (goal === "definicion" ? 2.2 : 1.8));
+  const fat = Math.round(lean * (goal === "definicion" ? 0.8 : 0.9));
 
   return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)), waterMl: Math.round((weight * 35) / 100) * 100, maintenance };
 }

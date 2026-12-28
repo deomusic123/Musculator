@@ -72,6 +72,11 @@ test("7. aislados: tienen maximo estimado hasta 20 repeticiones", () => {
   assert.ok(exerciseHistory([rec(1, "lateral-raise", x(3, 14, 8, 8))], "lateral-raise")[0]!.oneRepMax);
   assert.equal(exerciseHistory([rec(1, "bench-press", x(3, 15, 60, 10))], "bench-press")[0]!.oneRepMax, null);
 });
+test("proteina: con mucho peso no se dispara, y en peso normal no cambia", () => {
+  const cut: Profile = { ...man, goal: "definicion" };
+  assert.equal(nutritionTargets(cut, 150, new Date(NOW))!.protein, 216);
+  assert.equal(nutritionTargets(cut, 75, new Date(NOW))!.protein, 165);
+});
 test("8. primeras semanas: se promedia sobre lo entrenado, no sobre todo el periodo", () => {
   const dossier = buildDossier({ profile: man, workouts: [0.5, 2, 4, 6].map((d) => rec(d, "bench-press", x(4, 8, 80, 8))), meals: [], days: [] }, 8, NOW);
   assert.equal(dossier.sessionsPerWeek, 4);
