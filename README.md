@@ -38,6 +38,14 @@ Qué dibujo lleva cada alimento y cada ejercicio se define en `apps/web/src/lib/
 - La primera cuenta que se crea hereda los datos de una base de la versión de una sola persona.
 - Después del registro van las preguntas de `components/onboarding/questionnaire.tsx`. Se guardan en el perfil (`profileSchema`), y las usan las cuentas, la IA y el informe. Al sumar una, agregar su texto en `lib/training/athlete.ts`.
 
+## Notificaciones
+
+- Se eligen en Perfil > Notificaciones. Lo que se avisa va por cuenta; el permiso, por teléfono.
+- Qué aviso corresponde lo decide `packages/domain/src/reminders.ts` (sin servidor ni teléfono, con pruebas). El servidor lo revisa cada minuto (`lib/server/reminders.ts`) y lo manda (`lib/server/push.ts`).
+- El fin del descanso se programa en el servidor al empezar cada descanso y se cancela si la app está a la vista. Esos temporizadores viven en memoria: al reiniciar el servidor se pierden los del momento.
+- Necesita HTTPS y **una sola instancia** del servidor. Las claves de envío se crean solas y quedan en la base: si se pierden, cada persona tiene que volver a activar los avisos.
+- En iPhone solo funcionan con la app agregada a inicio (iOS 16.4 o más nuevo).
+
 ## Respaldo
 
 Todo está en `MUSCULATOR_DATA_DIR/musculator.db`. Para copiarlo con la app prendida: `sqlite3 musculator.db ".backup copia.db"`. Desde la app: Perfil > Descargar todos mis datos.

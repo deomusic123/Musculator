@@ -7,6 +7,7 @@ import { FieldRow, SegmentedControl, TextAreaRow } from "@/components/ui/control
 import { ListRow, ListSection } from "@/components/ui/list";
 import { ActionSheet, Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { forgetDevice } from "@/lib/ui/notifications";
 import { useTraining } from "@/lib/store/training-store";
 import { formatNumber } from "@/lib/training/metrics";
 
@@ -56,6 +57,8 @@ function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) 
   };
 
   const leave = async () => {
+    // Antes de salir: este telefono deja de recibir los avisos de la cuenta.
+    await forgetDevice();
     await fetch("/api/login", { method: "DELETE" }).catch(() => undefined);
     window.localStorage.clear();
     if ("caches" in window) await Promise.all((await caches.keys()).map((key) => caches.delete(key)));
@@ -83,6 +86,17 @@ function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) 
               onClick={() => {
                 onClose();
                 router.push("/bienvenida");
+              }}
+            />
+          </ListSection>
+
+          <ListSection>
+            <ListRow
+              title="Notificaciones"
+              subtitle="Descanso, agua, comidas, entrenos y más"
+              onClick={() => {
+                onClose();
+                router.push("/notificaciones");
               }}
             />
           </ListSection>

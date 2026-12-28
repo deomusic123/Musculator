@@ -7,7 +7,7 @@
 const VERSION = "v5";
 const STATIC_CACHE = `musculator-static-${VERSION}`;
 const PAGE_CACHE = `musculator-pages-${VERSION}`;
-const APP_SHELL = ["/", "/train", "/coach", "/progress", "/nutrition", "/live", "/report", "/manifest.webmanifest", "/icons/icon.svg"];
+const APP_SHELL = ["/", "/train", "/coach", "/progress", "/nutrition", "/live", "/report", "/notificaciones", "/manifest.webmanifest", "/icons/icon.svg"];
 
 /*
  * Guarda las paginas y los archivos que usan, para que la primera vez sin señal ya funcione.
@@ -135,4 +135,42 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => (await caches.match(request)) ?? (await caches.match("/")) ?? Response.error()),
     );
   }
+});
+
+/*
+ * Avisos. Los manda el servidor. Cada tipo reemplaza al anterior del mismo tipo,
+ * para que no se junten cinco "tomá agua" en la pantalla.
+ */
+self.addEventListener("push", (event) => {
+  let notice = {};
+  try {
+    notice = event.data.json();
+  } catch {
+    // Sin datos legibles igual hay que mostrar algo: iOS corta el permiso si no.
+  }
+  event.waitUntil(
+    self.registration.showNotification(notice.title || "Musculator", {
+      body: notice.body || "",
+      icon: "/app-icon/192",
+      badge: "/app-icon/192",
+      tag: notice.kind || "musculator",
+      renotify: true,
+      vibrate: notice.kind === "descanso" ? [200, 80, 200] : [120],
+      data: { url: notice.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows[0];
+      if (!open) return self.clients.openWindow(url);
+      // Navega la app por dentro: no se recarga ni se pierde lo que estaba en pantalla.
+      open.postMessage({ open: url });
+      return open.focus();
+    }),
+  );
 });

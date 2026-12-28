@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { OnboardingGate } from "@/components/onboarding/gate";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { ReminderBridge } from "@/components/reminders/bridge";
 import { ProfileSheet } from "@/components/sheets/profile-sheet";
 import { TrainingStoreProvider } from "@/lib/store/training-store";
 
@@ -10,6 +11,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <TrainingStoreProvider>
       <RegisterServiceWorker />
       <OnboardingGate>{children}</OnboardingGate>
+      <ReminderBridge />
       <ProfileSheet />
     </TrainingStoreProvider>
   );

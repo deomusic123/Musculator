@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { remindersSchema } from "./reminders";
 import { workoutDraftSetSchema } from "./training";
 
 /* Contratos de la app personal: entrenos completos, comidas, dia y perfil. */
@@ -122,6 +123,8 @@ export const routineSchema = z.object({
 export const appStateSchema = z.object({
   account: z.object({ email: z.string() }).nullable().default(null),
   profile: profileSchema,
+  /** Null: todavia valen los sugeridos. */
+  reminders: remindersSchema.nullable().default(null),
   workouts: z.array(workoutRecordSchema),
   meals: z.array(mealSchema),
   days: z.array(dayLogSchema),

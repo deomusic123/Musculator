@@ -9,6 +9,7 @@ import {
   type Meal,
   type PersistedTrainingSessionSummary,
   type Profile,
+  type Reminders,
   type Routine,
   type TrainingSessionAnalysis,
   type TrainingSessionDraft,
@@ -25,6 +26,7 @@ import {
   newRecords,
   nutritionTargets,
   realReadiness,
+  suggestedReminders,
   suggestNext,
   type NutritionTargets,
   type PersonalRecord,
@@ -230,7 +232,7 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
 /* ---------------------------------------------------------------- Datos */
 
 type Collection = "workouts" | "meals" | "machines" | "routines";
-type DocKind = "workout" | "meal" | "machine" | "routine" | "day" | "profile";
+type DocKind = "workout" | "meal" | "machine" | "routine" | "day" | "profile" | "reminders";
 
 type Mutation = { method: "PUT"; kind: DocKind; body: unknown } | { method: "DELETE"; kind: DocKind; id: string };
 
@@ -239,6 +241,7 @@ const collectionOf: Partial<Record<DocKind, Collection>> = { workout: "workouts"
 const emptyData: AppState = {
   account: null,
   profile: emptyProfile,
+  reminders: null,
   workouts: [],
   meals: [],
   days: [],
@@ -254,6 +257,7 @@ function applyMutation(data: AppState, mutation: Mutation): AppState {
     if (!collection) return data;
     return { ...data, [collection]: (data[collection] as { id: string }[]).filter((item) => item.id !== mutation.id) };
   }
+  if (mutation.kind === "reminders") return { ...data, reminders: mutation.body as Reminders };
   if (mutation.kind === "profile") return { ...data, profile: mutation.body as Profile };
   if (mutation.kind === "day") {
     const day = mutation.body as DayLog;
@@ -317,6 +321,8 @@ interface TrainingStore {
   day: DayLog;
   saveDay: (patch: Partial<Omit<DayLog, "day">>) => void;
   saveProfile: (profile: Profile) => void;
+  reminders: Reminders;
+  saveReminders: (reminders: Reminders) => void;
   saveMeal: (meal: Meal) => void;
   saveMachine: (machine: Machine) => void;
   saveRoutine: (routine: Routine) => void;
@@ -380,6 +386,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
   const history = useMemo(() => data.workouts.map(summarizeRecord), [data.workouts]);
   const weightKg = useMemo(() => latestWeight(data.days) ?? data.profile.weightKg, [data.days, data.profile.weightKg]);
   const targets = useMemo(() => nutritionTargets(data.profile, weightKg), [data.profile, weightKg]);
+  const reminders = useMemo(() => data.reminders ?? suggestedReminders(data.profile), [data.reminders, data.profile]);
   const day = useMemo<DayLog>(
     () => data.days.find((item) => item.day === today) ?? { day: today, waterMl: 0, sleepHours: null, weightKg: null, pain: null },
     [data.days, today],
@@ -581,6 +588,8 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     saveDay: (patch) => {
       if (today) mutate({ method: "PUT", kind: "day", body: { ...day, ...patch } });
     },
+    reminders,
+    saveReminders: (next) => mutate({ method: "PUT", kind: "reminders", body: next }),
     saveProfile: (profile) => mutate({ method: "PUT", kind: "profile", body: profile }),
     saveMeal: (meal) => mutate({ method: "PUT", kind: "meal", body: meal }),
     saveMachine: (machine) => mutate({ method: "PUT", kind: "machine", body: machine }),
