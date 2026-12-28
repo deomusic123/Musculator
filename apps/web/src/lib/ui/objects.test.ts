@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { exerciseCatalog } from "@musculator/domain";
+import { exerciseCatalog, isTimed } from "@musculator/domain";
 import { commonFoods } from "../server/common-foods";
+import { tutorials } from "../training/tutorials";
 import { foodPicture, gearFor, mealPictures } from "./objects";
 
 const gear = new URL("../../../public/gear/", import.meta.url);
@@ -15,6 +16,15 @@ test("cada alimento de la tabla tiene su dibujo", () => {
 
 test("cada ejercicio tiene su dibujo", () => {
   assert.deepEqual(exerciseCatalog.map((exercise) => [exercise.name, gearFor(exercise.slug)] as const).filter(([, picture]) => !drawn(picture)), []);
+});
+
+test("cada ejercicio tiene su ficha y su figura en movimiento", () => {
+  const slugs = exerciseCatalog.map((exercise) => exercise.slug);
+  assert.deepEqual(Object.keys(tutorials).sort(), [...slugs].sort());
+  assert.deepEqual(slugs.filter((slug) => !existsSync(new URL(`../como/${slug}.webp`, gear))), []);
+  assert.deepEqual(slugs.filter((slug) => tutorials[slug]!.steps.length !== 4 || tutorials[slug]!.mistakes.length !== 3), []);
+  // Los que se miden en minutos llevan ritmo; los de repeticiones, positiva y negativa.
+  assert.deepEqual(exerciseCatalog.filter((exercise) => isTimed(exercise.slug) !== (tutorials[exercise.slug]!.kind === "pace")).map((exercise) => exercise.slug), []);
 });
 
 test("nombres que se pisan", () => {
