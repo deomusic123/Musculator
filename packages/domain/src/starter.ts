@@ -58,7 +58,19 @@ const slots: { zones: Profile["priorities"]; options: string[] }[] = [
 ];
 
 /** Piden tecnica o fuerza previa: no van en el primer dia de alguien nuevo. */
-const demanding = ["back-squat", "bench-press", "romanian-deadlift", "barbell-row", "pull-up"];
+export const demanding = ["back-squat", "bench-press", "romanian-deadlift", "barbell-row", "pull-up"];
+
+const extraCare: Record<Profile["injuryAreas"][number], string[]> = {
+  cuello: ["overhead-press", "smith-shoulder-press", "upright-row", "shrug", "barbell-shrug", "cable-crunch", "machine-crunch"],
+  hombro: ["overhead-press", "smith-shoulder-press", "upright-row", "incline-bench-press", "incline-dumbbell-press", "chest-dip", "assisted-dip", "dumbbell-fly", "chin-up", "cable-lateral-raise", "machine-lateral-raise", "front-raise", "dumbbell-overhead-extension", "overhead-cable-extension"],
+  codo: ["skull-crusher", "overhead-cable-extension", "dumbbell-overhead-extension", "close-grip-bench-press", "chin-up", "incline-dumbbell-curl", "preacher-curl", "machine-preacher-curl", "chest-dip"],
+  muneca: ["front-squat", "close-grip-bench-press", "skull-crusher", "wrist-curl"],
+  espalda_alta: ["t-bar-row", "deadlift", "front-squat", "barbell-shrug"],
+  espalda_baja: ["deadlift", "front-squat", "smith-squat", "t-bar-row", "overhead-press", "hip-thrust", "back-extension", "machine-back-extension", "torso-rotation", "cable-crunch", "machine-crunch"],
+  cadera: ["deadlift", "front-squat", "smith-squat", "hack-squat", "bulgarian-split-squat", "step-up", "hip-abduction", "hip-adduction"],
+  rodilla: ["front-squat", "smith-squat", "hack-squat", "pendulum-squat", "horizontal-leg-press", "leg-extension", "bulgarian-split-squat", "step-up"],
+  tobillo: ["front-squat", "smith-squat", "bulgarian-split-squat", "step-up", "standing-calf-raise", "seated-calf-raise", "leg-press-calf-raise", "treadmill"],
+};
 
 const care: Record<Profile["injuryAreas"][number], string[]> = {
   cuello: ["dumbbell-shoulder-press", "machine-shoulder-press", "back-squat", "crunch"],
@@ -71,13 +83,18 @@ const care: Record<Profile["injuryAreas"][number], string[]> = {
   rodilla: ["back-squat", "leg-press", "goblet-squat", "lunge"],
   tobillo: ["back-squat", "lunge"],
 };
-const pregnancy = ["back-squat", "bench-press", "dumbbell-bench-press", "romanian-deadlift", "crunch"];
+const pregnancy = ["deadlift", "incline-bench-press", "smith-bench-press", "hip-thrust", "skull-crusher", "cable-crunch", "machine-crunch", "lying-leg-curl", "back-squat", "bench-press", "dumbbell-bench-press", "romanian-deadlift", "crunch"];
 
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const vague = new Set(["barra", "maquina", "maquinas", "mancuerna", "mancuernas", "polea", "poleas", "ejercicio", "ejercicios", "pecho", "hombro", "hombros"]);
 
+/** Lo que conviene no hacer segun las molestias declaradas. No es un diagnostico: es prudencia. */
+export function careFor(profile: Profile) {
+  return new Set([...profile.injuryAreas.flatMap((area) => [...care[area], ...extraCare[area]]), ...(profile.conditions.includes("embarazo") ? pregnancy : [])]);
+}
+
 /** "Sentadillas" escrito a mano saca los que se llaman asi. */
-function named(slug: string, avoid: string) {
+export function named(slug: string, avoid: string) {
   const name = plain(findExercise(slug)?.name ?? "");
 
   return (plain(avoid).match(/[a-z]{5,}/g) ?? []).some((word) => !vague.has(word) && name.includes(word.replace(/s$/, "")));

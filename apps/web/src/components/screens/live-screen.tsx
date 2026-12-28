@@ -1,7 +1,7 @@
 "use client";
 
 import { findExercise, hasHeavyFirst, isAssisted, warmupSets, weightStep, type PersonalRecord } from "@musculator/domain";
-import type { WorkoutRecord } from "@musculator/contracts";
+import type { Profile, WorkoutRecord } from "@musculator/contracts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ExercisePickerSheet } from "@/components/sheets/exercise-picker";
@@ -14,7 +14,7 @@ import { Card, ListRow, ListSection } from "@/components/ui/list";
 import { bigTitle, Glow, ObjectImage, plateColor, PlateStack, Thumb } from "@/components/ui/object";
 import { ActionSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { useNow, useTraining } from "@/lib/store/training-store";
+import { pairOf, useNow, useTraining } from "@/lib/store/training-store";
 import { entryVolume, describeSets, formatDuration, formatKg, formatNumber, formatRelativeDay, formatVolume } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
 import { BAR_KG, gearFor, glowFor, platesPerSide } from "@/lib/ui/objects";
@@ -51,6 +51,9 @@ function useWakeLock(active: boolean) {
     };
   }, [active]);
 }
+
+/** Con lo que hay en casa, algunos ejercicios de mancuernas se hacen sin peso. */
+const hasOwnWeights = (profile: Profile, equipment: string | undefined) => equipment !== "Mancuernas" || profile.place === null || profile.place === "gimnasio" || profile.homeGear.includes("mancuernas");
 
 const plateGlow: Record<number, string> = { 25: "#7a2226", 20: "#1b4a96", 15: "#7a5a1c", 10: "#1d6a4a" };
 const groupPlates = (plates: number[]) => Array.from(new Set(plates)).map((plate) => [plate, plates.filter((item) => item === plate).length] as const);
@@ -164,7 +167,7 @@ export function LiveScreen() {
   const set = entry.sets[setIndex]!;
   const done = isDone(entryIndex, setIndex);
   const allDone = nextEntry < 0;
-  const suggestion = suggestionFor(entry.slug);
+  const suggestion = suggestionFor(entry.slug, entry.aim);
   const last = suggestion.last;
   const lastTop = last?.topWeight ?? 0;
   const assisted = isAssisted(entry.slug);
@@ -175,7 +178,8 @@ export function LiveScreen() {
   const withPlates = equipment === "Barra" && kg >= BAR_KG;
   const plates = platesPerSide(kg);
   const noWeight = set.durationMinutes === undefined && kg === 0;
-  const bodyweight = equipment === "Peso corporal";
+  const bodyweight = equipment === "Peso corporal" || !hasOwnWeights(data.profile, equipment);
+  const mate = pairOf(session.entries, entryIndex);
   // La aproximacion va una sola vez por musculo: en el primer basico, antes de empezar.
   const muscle = findExercise(entry.slug)?.primaryMuscle;
   const fresh = !entry.sets.some((_, index) => isDone(entryIndex, index)) && !session.entries.slice(0, entryIndex).some((item) => findExercise(item.slug)?.isCompound && findExercise(item.slug)?.primaryMuscle === muscle);
@@ -190,8 +194,11 @@ export function LiveScreen() {
     toggleSet(entryIndex, setIndex);
     // Al terminar una serie se pasa sola a la que sigue del mismo ejercicio.
     if (done) return;
-    const following = entry.sets.findIndex((_, index) => index !== setIndex && !isDone(entryIndex, index));
-    setFocus(following >= 0 ? { entry: entryIndex, set: following } : null);
+    const pendingIn = (at: number) => session.entries[at]?.sets.findIndex((_, index) => !(at === entryIndex && index === setIndex) && !isDone(at, index)) ?? -1;
+    // En una biserie se va y viene entre los dos ejercicios.
+    const other = mate >= 0 ? pendingIn(mate) : -1;
+    const same = pendingIn(entryIndex);
+    setFocus(other >= 0 ? { entry: mate, set: other } : same >= 0 ? { entry: entryIndex, set: same } : null);
   };
 
   const finish = () => {
@@ -322,6 +329,11 @@ export function LiveScreen() {
         </section>
 
         <Card className="grid gap-2 text-subhead text-label-2">
+          {mate >= 0 ? (
+            <p>
+              <span className="font-semibold text-label">Biserie con {session.entries[mate]!.name.toLowerCase()}:</span> una serie de cada uno y recién ahí descansás.
+            </p>
+          ) : null}
           {last ? (
             <p>
               <span className="font-semibold text-label">Última vez</span>, {formatRelativeDay(last.at).toLowerCase()}:{" "}
@@ -356,7 +368,7 @@ export function LiveScreen() {
                 }}
                 leading={<Thumb name={gearFor(item.slug)} />}
                 title={item.name}
-                subtitle={describeSets(item.sets).replace(/ · RPE \d+$/, "")}
+                subtitle={describeSets(item.sets).replace(/ · RPE \d+$/, "") + (item.pair ? " · biserie con el que sigue" : "")}
                 trailing={
                   count === item.sets.length ? (
                     <span className="done-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-full">

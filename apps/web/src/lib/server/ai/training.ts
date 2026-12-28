@@ -94,7 +94,7 @@ Criterio:
 - Que los ejercicios se complementen en vez de repetirse: en espalda un jalón y un remo; en pecho un press inclinado y uno plano; en femoral uno de cadera (peso muerto, rumano) y uno de rodilla (curl); en pierna, algo de a un lado si hay tiempo. Dos ejercicios casi iguales solo si lo pide.
 - Mirá todo el cuerpo en la semana: hombro lateral, hombro posterior, femoral y gemelos suelen quedar cortos aunque pecho y espalda estén completos.
 - Si pide un día de una división (empuje, tracción, pierna, torso), respetala y elegí el foco según qué parte lleva más días sin trabajar.
-- Aislar antes del básico (prefatiga) solo si lo pide o si una molestia obliga a usar menos peso: baja lo que se levanta después y no mostró dar más músculo.
+- Aislar antes del básico (prefatiga) solo si lo pide o si una molestia obliga a usar menos peso: baja lo que se levanta después y los estudios no muestran más músculo.
 - Compuestos de 6 a 10 repeticiones (4 a 6 si el objetivo es fuerza), aislamiento de 10 a 15.
 - Preferí ejercicios que ya hace, para poder medir progreso, y máquinas que ya guardó. Cambiá solo con motivo.
 - Entrena con lo que tiene (profile.place y profile.homeGear): en "sin_equipo", solo peso corporal; en "casa" o "gimnasio_chico", solo lo que marcó en homeGear, si marcó algo. "gimnasio" es sala completa.
@@ -102,6 +102,8 @@ Criterio:
 - Sumá algo de volumen en profile.priorities. No incluyas lo que figura en profile.avoid. Tené en cuenta el cansancio de profile.sports.
 - Si profile.trainingNow es "pausa_larga" o nunca entrenó, volumen bajo y ejercicios simples.
 - Si hay profile.conditions y medicalOk no es true: sesión moderada, lejos del fallo, y en el motivo pedí el visto bueno médico antes de empezar.
+- Si profile.plan no es null, sigue un plan de la app: que la sesión lo complemente y no repita lo que ya le toca, salvo que pida otra cosa.
+- Llegar al fallo no hace falta: 1 a 3 repeticiones de sobra alcanzan. No prometas que una división o un orden rinde más que otro si las series son las mismas.
 - Respetá lesiones y molestias (injuryAreas, injuries): elegí variantes que no las provoquen. Si algo suena a lesión sin diagnóstico, decí en el motivo que lo consulte con un profesional de la salud.
 - No indiques kilos: los pone la app según el historial. En ejercicios por tiempo, repeticiones son minutos.
 - Si la ficha tiene pocos datos, decilo en el motivo en vez de suponer.

@@ -20,21 +20,25 @@ import {
 import {
   analyzeTrainingSession,
   createEntryFromCatalog,
-  createTrainingTemplateSession,
+  aimRange,
+  createSession,
   dayKey,
+  findPlan,
   heavyFirst,
   latestWeight,
   needsCaution,
   newRecords,
+  nextPlanDay,
+  PAIR_SECONDS,
+  planDayFor,
   personalTargets,
   pushLast,
   realReadiness,
-  repRange,
   restSeconds,
   suggestedReminders,
   suggestNext,
-  trainingTemplates,
   type PersonalTargets,
+  type Plan,
   type PersonalRecord,
   type Readiness,
   type Suggestion,
@@ -87,6 +91,18 @@ type Action =
   | { type: "rest"; endsAt: number | null; duration?: number | undefined }
   | { type: "end-live" };
 
+/** Mover o sacar un ejercicio deshace su biserie. */
+function unpair(entries: TrainingSessionEntry[], at: number) {
+  return entries.map((entry, index) => (entry.pair && (index === at || index === at - 1) ? { ...entry, pair: false } : entry));
+}
+
+/** El otro ejercicio de la biserie, o -1. */
+export function pairOf(entries: TrainingSessionEntry[], at: number) {
+  if (entries[at]?.pair && entries[at + 1]) return at + 1;
+
+  return entries[at - 1]?.pair ? at - 1 : -1;
+}
+
 function emptyCompletion(session: TrainingSessionDraft) {
   return session.entries.map((entry) => entry.sets.map(() => false));
 }
@@ -119,7 +135,7 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
 
       return {
         ...state,
-        session: { ...session, entries: session.entries.filter((_, index) => index !== action.entryIndex) },
+        session: { ...session, entries: unpair(session.entries, action.entryIndex).filter((_, index) => index !== action.entryIndex) },
         completed: completed.filter((_, index) => index !== action.entryIndex),
       };
 
@@ -128,7 +144,7 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
 
       if (target < 0 || target >= session.entries.length) return state;
 
-      const entries = [...session.entries];
+      const entries = [...unpair(unpair(session.entries, action.entryIndex), target)];
       const flags = [...completed];
       [entries[action.entryIndex], entries[target]] = [entries[target]!, entries[action.entryIndex]!];
       [flags[action.entryIndex], flags[target]] = [flags[target] ?? [], flags[action.entryIndex] ?? []];
@@ -212,8 +228,11 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
         ),
       );
       const { slug, sets } = session.entries[action.entryIndex]!;
-      const rest = Math.max(15, restSeconds(slug, sets[action.setIndex]?.reps) + (state.live?.restShift?.[slug] ?? 0));
-      const live = state.live && nextValue ? { ...state.live, restEndsAt: Date.now() + rest * 1000, restDuration: rest, restSlug: slug } : state.live;
+      const mate = pairOf(session.entries, action.entryIndex);
+      // En la biserie se descansa al terminar los dos: al otro se pasa enseguida.
+      const quick = mate > action.entryIndex && !flags[mate]?.[action.setIndex] && flags[mate]?.[action.setIndex] !== undefined;
+      const rest = quick ? PAIR_SECONDS : Math.max(15, restSeconds(slug, sets[action.setIndex]?.reps) + (state.live?.restShift?.[slug] ?? 0));
+      const live = state.live && nextValue ? { ...state.live, restEndsAt: Date.now() + rest * 1000, restDuration: rest, restSlug: quick ? undefined : slug } : state.live;
 
       return { ...state, completed: flags, live };
     }
@@ -320,6 +339,8 @@ export interface PlannedExercise {
   exact?: WorkoutDraftSet[] | undefined;
   /** Primera serie pesada y las demas 10% abajo, si hay historial y nivel para eso. */
   heavy?: boolean | undefined;
+  /** Biserie con el que sigue. */
+  pair?: boolean | undefined;
 }
 
 interface TrainingStore {
@@ -351,9 +372,12 @@ interface TrainingStore {
   totals: ReturnType<typeof sessionTotals>;
   completed: boolean[][];
   patchSession: (patch: Partial<Pick<TrainingSessionDraft, "title" | "notes">>) => void;
-  applyTemplate: (templateId: string) => void;
   loadPlan: (title: string, exercises: PlannedExercise[]) => void;
-  suggestionFor: (slug: string) => Suggestion;
+  /** El plan que sigue y el dia que toca. */
+  plan: { plan: Plan; day: number } | null;
+  followPlan: (plan: Plan | null) => void;
+  loadPlanDay: (plan: Plan, day: number) => void;
+  suggestionFor: (slug: string, aim?: number) => Suggestion;
   addExercise: (slug: string) => void;
   removeEntry: (entryIndex: number) => void;
   moveEntry: (entryIndex: number, direction: -1 | 1) => void;
@@ -376,7 +400,8 @@ interface TrainingStore {
 const TrainingStoreContext = createContext<TrainingStore | null>(null);
 
 function initialWorkoutState(): WorkoutState {
-  const session = createTrainingTemplateSession("push-hypertrophy");
+  const plan = findPlan("cuerpo-entero-3")!;
+  const session = createSession(plan.days[0]!.name, plan.days[0]!.rows.map(([slug]) => createEntryFromCatalog(slug)));
 
   return { session, completed: emptyCompletion(session), live: null };
 }
@@ -520,10 +545,10 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
 
   /* ---- Plan: cada ejercicio llega con el peso que toca segun el historial. */
   const buildEntry = useCallback(
-    ({ slug, sets, reps, exact, heavy }: PlannedExercise): TrainingSessionEntry => {
+    ({ slug, sets, reps, exact, heavy, pair }: PlannedExercise, workouts = data.workouts): TrainingSessionEntry => {
       const base = createEntryFromCatalog(slug);
       if (exact?.length) return { ...base, sets: exact };
-      const suggestion = suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile);
+      const suggestion = suggestNext(workouts, slug, data.profile.goal, Date.now(), data.profile, reps);
       const source = suggestion.sets.length > 0 ? suggestion.sets : base.sets;
       const timed = source[0]?.durationMinutes !== undefined;
       const count = sets ?? source.length;
@@ -536,26 +561,30 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
       // Despues de una pausa o de bajar el peso, todas las series iguales.
       const strong = heavy && !needsCaution(data.profile) && data.profile.injuryAreas.length === 0 && (suggestion.action === "repetir" || suggestion.action === "subir");
 
-      return { ...base, sets: pushLast(slug, strong ? heavyFirst(slug, planned, repRange(slug, data.profile.goal)[0]) : planned, data.profile) };
+      return { ...base, ...(pair ? { pair } : {}), ...(reps !== undefined && !timed ? { aim: reps } : {}), sets: pushLast(slug, strong ? heavyFirst(slug, planned, aimRange(slug, data.profile.goal, reps)[0]) : planned, data.profile) };
     },
     [data.workouts, data.profile],
   );
 
   const loadPlan = useCallback(
     (title: string, exercises: PlannedExercise[]) => {
-      const session = createTrainingTemplateSession("push-hypertrophy");
-      dispatch({ type: "replace-session", session: { ...session, title: title.slice(0, 80), notes: undefined, entries: exercises.map(buildEntry) } });
+      dispatch({ type: "replace-session", session: createSession(title.slice(0, 80), exercises.map((item) => buildEntry(item))) });
     },
     [buildEntry],
   );
 
-  const applyTemplate = useCallback(
-    (templateId: string) => {
-      const template = createTrainingTemplateSession(templateId);
-      dispatch({ type: "replace-session", session: { ...template, entries: template.entries.map((entry, index) => buildEntry({ slug: entry.slug, sets: entry.sets.length, reps: entry.sets[0]?.durationMinutes ?? entry.sets[0]?.reps, heavy: trainingTemplates.find((item) => item.id === templateId)?.entries[index]?.heavyFirst })) } });
+  const loadPlanDay = useCallback(
+    (plan: Plan, day: number, workouts?: WorkoutRecord[]) => {
+      const rows = planDayFor(plan, day, data.profile);
+      if (rows.length === 0) return;
+      dispatch({ type: "replace-session", session: { ...createSession(plan.days[day]!.name, rows.map((row) => buildEntry(row, workouts))), plan: { id: plan.id, day } } });
     },
-    [buildEntry],
+    [buildEntry, data.profile],
   );
+  const activePlan = useMemo(() => {
+    const plan = findPlan(data.profile.plan?.id);
+    return plan ? { plan, day: nextPlanDay(plan, data.profile.plan!.startedAt, data.workouts) } : null;
+  }, [data.profile.plan, data.workouts]);
 
   const saveWorkout = useCallback(
     (record: WorkoutRecord) => {
@@ -576,7 +605,17 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     ...(durationSeconds ? { durationSeconds } : {}),
     ...(workout.session.notes?.trim() ? { notes: workout.session.notes.trim().slice(0, 500) } : {}),
     entries: entries.map(({ slug, name, sets }) => ({ slug, name, sets })),
+    ...(workout.session.plan ? { plan: workout.session.plan } : {}),
   });
+
+  /** Terminado un dia del plan, queda cargado el que sigue con los pesos ya al dia. */
+  const advance = (record: WorkoutRecord) => {
+    const following = data.profile.plan;
+    const plan = findPlan(following?.id);
+    if (!following || !plan || record.plan?.id !== plan.id) return;
+    const workouts = [record, ...data.workouts];
+    loadPlanDay(plan, nextPlanDay(plan, following.startedAt, workouts), workouts);
+  };
 
   const finishWorkout = (): FinishResult => {
     const entries = workout.session.entries
@@ -587,6 +626,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     const record = toRecord(entries, new Date(workout.live.startedAt), seconds);
     const records = saveWorkout(record);
     dispatch({ type: "end-live" });
+    advance(record);
 
     return { status: "saved", record, records };
   };
@@ -619,9 +659,14 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     totals,
     completed: workout.completed,
     patchSession: (patch) => dispatch({ type: "patch-session", patch }),
-    applyTemplate,
     loadPlan,
-    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile),
+    plan: activePlan,
+    followPlan: (plan) => {
+      mutate({ method: "PUT", kind: "profile", body: { ...data.profile, plan: plan ? { id: plan.id, startedAt: new Date().toISOString() } : null } });
+      if (plan) loadPlanDay(plan, 0);
+    },
+    loadPlanDay: (plan, day) => loadPlanDay(plan, day),
+    suggestionFor: (slug, aim) => suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile, aim),
     addExercise: (slug) => dispatch({ type: "add-exercise", entry: buildEntry({ slug }) }),
     removeEntry: (entryIndex) => dispatch({ type: "remove-entry", entryIndex }),
     moveEntry: (entryIndex, direction) => dispatch({ type: "move-entry", entryIndex, direction }),
@@ -634,7 +679,12 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     setRest: (endsAt, duration) => dispatch({ type: "rest", endsAt, duration }),
     discardWorkout: () => dispatch({ type: "end-live" }),
     finishWorkout,
-    logSession: (startedAt) => saveWorkout(toRecord(workout.session.entries, startedAt)),
+    logSession: (startedAt) => {
+      const record = toRecord(workout.session.entries, startedAt);
+      const records = saveWorkout(record);
+      advance(record);
+      return records;
+    },
     profileOpen,
     setProfileOpen,
   };

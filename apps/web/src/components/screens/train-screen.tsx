@@ -1,7 +1,7 @@
 "use client";
 
-import type { Machine, Routine, TrainingExerciseCatalogItem, TrainingTemplateBlueprint } from "@musculator/contracts";
-import { createTrainingTemplateSession, findExercise, isTimed, trainingExerciseCatalog, trainingTemplates } from "@musculator/domain";
+import type { Machine, Routine, TrainingExerciseCatalogItem } from "@musculator/contracts";
+import { findExercise, isTimed } from "@musculator/domain";
 import { useState } from "react";
 import { AnatomyMap } from "@/components/charts/anatomy-map";
 import { Screen } from "@/components/shell/screen";
@@ -9,6 +9,7 @@ import { ExerciseEditorSheet } from "@/components/sheets/exercise-editor";
 import { CategoryChips, ExercisePickerSheet, useExerciseSearch } from "@/components/sheets/exercise-picker";
 import { LogSheet } from "@/components/sheets/log-sheet";
 import { MachineEditSheet, useMachinePhoto } from "@/components/sheets/machine-sheet";
+import { PlansSection } from "@/components/sheets/plans";
 import { PlanAiSheet } from "@/components/sheets/plan-ai-sheet";
 import { StartWorkoutButton } from "@/components/sheets/start-workout";
 import { HowTo } from "@/components/training/how-to";
@@ -16,12 +17,12 @@ import { ExerciseProgress } from "@/components/training/exercise-progress";
 import { Button, IconButton } from "@/components/ui/button";
 import { SearchField, SegmentedControl } from "@/components/ui/controls";
 import { IconCamera, IconCheck, IconList, IconPlus, IconSparkles } from "@/components/ui/icons";
-import { ObjectImage, Thumb } from "@/components/ui/object";
+import { Thumb } from "@/components/ui/object";
 import { Card, ListRow, ListSection, RowIcon, SectionTitle } from "@/components/ui/list";
-import { ActionSheet, Sheet } from "@/components/ui/sheet";
+import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/ui/cn";
-import { gearFor, glowFor } from "@/lib/ui/objects";
+import { gearFor } from "@/lib/ui/objects";
 import { newId, useTraining } from "@/lib/store/training-store";
 import {
   describeSets,
@@ -29,7 +30,6 @@ import {
   formatVolume,
   movementLabel,
   muscleLabel,
-  sessionKindLabel,
 } from "@/lib/training/metrics";
 
 type Segment = "plan" | "routines" | "exercises";
@@ -180,12 +180,13 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
 
 function RoutinesView({ onUsed }: { onUsed: () => void }) {
   const { data } = useTraining();
-  const [template, setTemplate] = useState<TrainingTemplateBlueprint | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
 
   return (
     <>
+      <PlansSection onUsed={onUsed} />
+
       <ListSection header="Mis rutinas" footer={data.routines.length === 0 ? "Armá un plan y tocá “Guardar rutina” para tenerlo siempre a mano." : undefined}>
         {data.routines.length === 0 ? <ListRow title="Todavía no guardaste ninguna" disabled /> : null}
         {data.routines.map((item) => (
@@ -217,97 +218,8 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
         </ListSection>
       ) : null}
 
-      <section className="grid gap-2">
-        <SectionTitle>Para empezar</SectionTitle>
-        <div className="grid grid-cols-2 gap-3">
-          {trainingTemplates.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTemplate(item)}
-              className="pressable relative flex h-[168px] flex-col overflow-hidden rounded-card bg-grouped-2 p-4 text-left shadow-card"
-            >
-              <span aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(90% 70% at 70% 90%, ${glowFor(gearFor(item.entries[0]?.exerciseSlug))}aa, transparent 100%)` }} />
-              <span className="relative block text-headline font-semibold tracking-[-0.025em]">{item.name}</span>
-              <span className="relative mt-0.5 block text-footnote text-label-2">
-                {sessionKindLabel[item.sessionKind]}, {item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"}
-              </span>
-              <ObjectImage name={gearFor(item.entries[0]?.exerciseSlug)} className="absolute right-1 bottom-1 h-[88px] w-[112px]" />
-            </button>
-          ))}
-        </div>
-      </section>
-
-
-      <TemplateSheet template={template} onClose={() => setTemplate(null)} onUsed={onUsed} />
       <RoutineSheet routine={routine} onClose={() => setRoutine(null)} onUsed={onUsed} />
       <MachineEditSheet machine={machine} onClose={() => setMachine(null)} />
-    </>
-  );
-}
-
-function TemplateSheet({
-  template,
-  onClose,
-  onUsed,
-}: {
-  template: TrainingTemplateBlueprint | null;
-  onClose: () => void;
-  onUsed: () => void;
-}) {
-  const { applyTemplate, live } = useTraining();
-  const toast = useToast();
-  const [confirm, setConfirm] = useState(false);
-
-  const use = () => {
-    if (!template) return;
-
-    applyTemplate(template.id);
-    toast(`Plan: ${template.name}`);
-    onClose();
-    onUsed();
-  };
-
-  return (
-    <>
-      <Sheet
-        open={Boolean(template)}
-        onOpenChange={(open) => !open && onClose()}
-        title={template?.name ?? "Rutina"}
-        footer={
-          <Button size="lg" block disabled={Boolean(live)} onClick={() => setConfirm(true)}>
-            {live ? "Terminá el entrenamiento en curso" : "Usar esta rutina"}
-          </Button>
-        }
-      >
-        {template ? (
-          <div className="grid gap-6 pt-2">
-            <p className="px-1 text-center text-subhead text-label-2">{template.description}</p>
-            <ListSection header={`${sessionKindLabel[template.sessionKind]} · ${template.goal ?? ""}`}>
-              {template.entries.map((entry, index) => {
-                const exercise = trainingExerciseCatalog.find((item) => item.slug === entry.exerciseSlug);
-                const sets = createTrainingTemplateSession(template.id).entries[index]?.sets ?? [];
-
-                return (
-                  <ListRow
-                    key={`${entry.exerciseSlug}-${entry.sequenceIndex}`}
-                    leading={<Thumb name={gearFor(entry.exerciseSlug)} />}
-                    title={exercise?.name ?? entry.exerciseSlug}
-                    subtitle={entry.heavyFirst ? "La primera serie pesada, las demás 10% abajo" : exercise ? muscleLabel[exercise.primaryMuscle] : undefined}
-                    value={describeSets(sets).split(" · ")[0]}
-                  />
-                );
-              })}
-            </ListSection>
-          </div>
-        ) : null}
-      </Sheet>
-      <ActionSheet
-        open={confirm}
-        onOpenChange={setConfirm}
-        message="Reemplaza los ejercicios del plan actual."
-        actions={[{ label: "Usar rutina", bold: true, onSelect: use }]}
-      />
     </>
   );
 }

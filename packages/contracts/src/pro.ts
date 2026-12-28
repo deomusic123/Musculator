@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { remindersSchema } from "./reminders";
-import { workoutDraftSetSchema } from "./training";
+import { planRefSchema, workoutDraftSetSchema } from "./training";
 
 /* Contratos de la app personal: entrenos completos, comidas, dia y perfil. */
 
@@ -19,6 +19,7 @@ export const workoutRecordSchema = z.object({
   startedAt: z.string().datetime(),
   durationSeconds: z.number().int().min(0).max(86400).optional(),
   entries: z.array(workoutRecordEntrySchema).min(1).max(40),
+  plan: planRefSchema.optional(),
 });
 
 export const foodOriginSchema = z.enum(["usda", "ia", "manual"]);
@@ -105,6 +106,8 @@ export const profileSchema = z.object({
   diet: z.enum(["de_todo", "vegetariana", "vegana", "otra"]).nullable().default(null),
   restrictions: z.array(restrictionSchema).max(6).default([]),
   mealsPerDay: z.number().int().min(1).max(8).nullable().default(null),
+  /** El plan que sigue y desde cuando. */
+  plan: z.object({ id: z.string().min(2).max(60), startedAt: z.string().datetime() }).nullable().default(null),
 });
 
 export const machineSchema = z.object({
@@ -177,4 +180,5 @@ export const emptyProfile: Profile = {
   diet: null,
   restrictions: [],
   mealsPerDay: null,
+  plan: null,
 };

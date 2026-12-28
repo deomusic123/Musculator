@@ -5,3 +5,4 @@ export * from "./coach";
 export * from "./starter";
 export * from "./reminders";
 export * from "./method";
+export * from "./plans";

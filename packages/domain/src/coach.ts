@@ -129,6 +129,13 @@ export function repRange(slug: string, goal: Profile["goal"]): [number, number] 
   return goal === "fuerza" ? [4, 6] : [6, 10];
 }
 
+/** El rango que corresponde a las repeticiones que pide un plan: 5 es fuerza, 12 no puede terminar en 6. */
+export function aimRange(slug: string, goal: Profile["goal"], aim?: number): [number, number] {
+  if (aim === undefined || isTimed(slug) || !findExercise(slug)?.isCompound) return repRange(slug, goal);
+
+  return aim <= 5 ? [4, 6] : aim >= 9 ? [aim - 2, aim + 2] : aim <= 6 ? repRange(slug, goal) : [6, 10];
+}
+
 /** Salto de peso habitual. Las mancuernas chicas vienen de a 1 kg. */
 export function weightStep(slug: string, weightKg?: number) {
   const exercise = findExercise(slug);
@@ -257,10 +264,10 @@ function suggestHeavyFirst(slug: string, last: ExercisePoint, run: ExercisePoint
 }
 
 /** Doble progresion: primero se completan las repeticiones, despues sube el peso. */
-export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now(), start?: Pick<Profile, "marks" | "trainingNow">): Suggestion {
+export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now(), start?: Pick<Profile, "marks" | "trainingNow">, aim?: number): Suggestion {
   const history = exerciseHistory(records, slug);
   const last = history.at(-1) ?? null;
-  const [low, high] = repRange(slug, goal);
+  const [low, high] = aimRange(slug, goal, aim);
 
   if (!last) {
     const known = start ? firstFromMark(slug, low, start) : null;

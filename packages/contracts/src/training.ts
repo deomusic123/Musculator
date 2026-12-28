@@ -146,8 +146,6 @@ export const trainingTemplateExerciseSchema = z.object({
   targetRpe: z.number().min(1).max(10).optional(),
   stimulusVector: stimulusVectorSchema.optional(),
   notes: z.string().max(240).optional(),
-  /** Una serie pesada y las demas 10% abajo. */
-  heavyFirst: z.boolean().optional(),
   setTargets: z.array(trainingTemplateSetTargetSchema),
 }).refine((value) => value.exerciseSlug || value.rawExerciseName, {
   message: "Cada ejercicio del template necesita exerciseSlug o rawExerciseName.",
@@ -226,14 +224,22 @@ export const workoutDraftSetSchema = z.object({
 
 export const trainingSessionEntrySchema = trainingExerciseCatalogItemSchema.extend({
   sets: z.array(workoutDraftSetSchema).min(1),
+  /** Biserie con el ejercicio que sigue. */
+  pair: z.boolean().optional(),
+  /** Repeticiones que pide el plan: con eso se decide cuando sube el peso. */
+  aim: z.number().int().min(1).max(100).optional(),
   notes: z.string().max(240).optional(),
 });
+
+/** De que plan sale una sesion y que dia es, contando desde cero. */
+export const planRefSchema = z.object({ id: z.string().min(2).max(60), day: z.number().int().min(0).max(30) });
 
 export const trainingSessionDraftSchema = z.object({
   title: z.string().min(2).max(80),
   notes: z.string().max(240).optional(),
   entries: z.array(trainingSessionEntrySchema).min(1),
   recoveryInputs: trainingRecoveryInputsSchema,
+  plan: planRefSchema.optional(),
 });
 
 export const trainingSessionSummarySchema = workoutSummarySchema.extend({

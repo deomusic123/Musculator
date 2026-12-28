@@ -24,6 +24,9 @@ export function restSeconds(slug: string, reps?: number) {
   return 120;
 }
 
+/** En una biserie, lo que se tarda en pasar al otro ejercicio. */
+export const PAIR_SECONDS = 15;
+
 /** Recien empieza, vuelve de una pausa o tiene algo de salud sin visto bueno: lejos del limite. */
 export function needsCaution(profile: Profile) {
   return profile.experience === "principiante" || profile.trainingNow === "pausa_larga" || (profile.conditions.length > 0 && !profile.medicalOk);
@@ -77,15 +80,17 @@ export interface PlanItem {
   slug: string;
   sets: number;
   reps: number;
+  /** Biserie con el que sigue: entre los dos casi no hay pausa. */
+  pair?: boolean;
 }
 
 const cardio = (slug: string) => findExercise(slug)?.movementPattern === "locomotion_metabolic";
 
 /** Minutos de punta a punta: series, pausas, cambios de aparato y entrada en calor. */
 export function planMinutes(items: PlanItem[]) {
-  const seconds = items.reduce((sum, { slug, sets, reps }) => {
+  const seconds = items.reduce((sum, { slug, sets, reps, pair }) => {
     const work = isTimed(slug) ? reps * 60 : reps * 4 * (oneSided.has(slug) ? 2 : 1);
-    const rest = cardio(slug) && sets === 1 ? 0 : restSeconds(slug, reps);
+    const rest = pair ? PAIR_SECONDS : cardio(slug) && sets === 1 ? 0 : restSeconds(slug, reps);
 
     return sum + sets * (work + rest) + 60;
   }, 300);

@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { emptyProfile, profileSchema, type WorkoutDraftSet, type WorkoutRecord } from "@musculator/contracts";
 import {
   buildDossier, estimateOneRepMax, exerciseCatalog, mealTotals, muscleRecovery, muscleSets, newRecords, nutritionTargets, realReadiness, suggestNext, weightTrend,
-  createTrainingTemplateSession, trainingTemplates,
 } from "./index";
 
 const NOW = new Date("2026-12-20T18:00:00Z").getTime();
@@ -16,7 +15,6 @@ const x = (count: number, reps: number, weightKg: number, rpe = 8) => Array.from
 test("catalogo: slugs unicos y secundarios sin repetir el principal", () => {
   assert.equal(new Set(exerciseCatalog.map((e) => e.slug)).size, exerciseCatalog.length);
   exerciseCatalog.forEach((e) => assert.ok(!e.secondaryMuscles.includes(e.primaryMuscle), e.slug));
-  trainingTemplates.forEach((t) => assert.ok(createTrainingTemplateSession(t.id).entries.length > 0));
 });
 test("1RM: Epley con repeticiones en reserva", () => {
   assert.equal(estimateOneRepMax({ reps: 5, weightKg: 100, rpe: 10 }), 116.7);

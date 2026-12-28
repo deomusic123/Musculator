@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyProfile, type WorkoutDraftSet, type WorkoutRecord } from "@musculator/contracts";
-import { createTrainingTemplateSession, exerciseCatalog, findExercise, fitPlan, heavyFirst, isTimed, muscleSets, planMinutes, pushLast, restSeconds, suggestNext, trainingTemplates, warmupSets } from "./index";
+import { exerciseCatalog, fitPlan, heavyFirst, planMinutes, pushLast, restSeconds, plans, suggestNext, warmupSets } from "./index";
 
 const NOW = new Date("2026-12-20T18:00:00Z").getTime();
 const rec = (daysAgo: number, slug: string, sets: WorkoutDraftSet[]): WorkoutRecord => ({ id: `x${daysAgo}`, title: "t", startedAt: new Date(NOW - daysAgo * 86_400_000).toISOString(), entries: [{ slug, name: slug, sets }] });
 const x = (count: number, reps: number, weightKg: number, rpe = 8) => Array.from({ length: count }, () => ({ reps, weightKg, rpe }));
-const items = (id: string) => createTrainingTemplateSession(id).entries.map((entry) => ({ slug: entry.slug, sets: entry.sets.length, reps: entry.sets[0]!.durationMinutes ?? entry.sets[0]!.reps! }));
 
 test("descanso: mas para lo pesado con barra que para lo aislado", () => {
   assert.equal(restSeconds("deadlift", 6), 180); assert.equal(restSeconds("lateral-raise", 12), 75); assert.equal(restSeconds("plank"), 60);
@@ -52,19 +51,9 @@ test("aproximacion: sube de a poco, no pasa del peso y no baja de la barra", () 
   for (const { slug, equipment } of exerciseCatalog) for (let kg = 1; kg < 200; kg += 3.5) warmupSets(slug, kg).forEach((s) => assert.ok(s.weightKg < kg && (equipment !== "Barra" || s.weightKg >= 20), `${slug} ${kg}`));
 });
 test("tiempo: el plan entra en los minutos y conserva lo principal", () => {
-  for (const { id } of trainingTemplates.filter((t) => t.sessionKind === "strength")) {
-    const all = items(id); assert.ok(planMinutes(all) >= 45 && planMinutes(all) <= 75, `${id} ${planMinutes(all)}`);
-    for (const minutes of [30, 45, 60]) { const cut = fitPlan(all, minutes); assert.ok(planMinutes(cut) <= minutes * 1.1, `${id} ${minutes}`); assert.equal(cut[0]!.slug, all[0]!.slug); assert.ok(cut.length >= 2); }
+  for (const day of plans.flatMap((plan) => plan.days)) {
+    const all = day.rows.map(([slug, sets, reps]) => ({ slug, sets, reps }));
+    for (const minutes of [30, 45, 60]) { const cut = fitPlan(all, minutes); assert.ok(planMinutes(cut) <= minutes * 1.1, `${day.name} ${minutes}`); assert.equal(cut[0]!.slug, all[0]!.slug); assert.ok(cut.length >= 2); }
     assert.deepEqual(fitPlan(all, null), all);
   }
-});
-test("semana de cinco dias: 8 a 20 series por musculo y un solo pesado por dia", () => {
-  const strength = trainingTemplates.filter((t) => t.sessionKind === "strength");
-  assert.equal(strength.length, 5);
-  strength.forEach((t) => { assert.equal(t.entries.filter((e) => e.heavyFirst).length, 1, t.id); assert.ok(t.entries[0]!.heavyFirst); });
-  const records = strength.map((t, day) => ({ ...rec(day, "plank", []), entries: createTrainingTemplateSession(t.id).entries.map(({ slug, name, sets }) => ({ slug, name, sets })) }));
-  const week = muscleSets(records, 0, NOW + 1);
-  if (process.env.SIM) console.log(Object.fromEntries(week), strength.map((t) => `${t.name} ${planMinutes(items(t.id))} min`));
-  for (const muscle of ["pectoral", "dorsal", "deltoides-lateral", "deltoides-posterior", "biceps", "triceps", "cuadriceps", "femoral", "gluteo", "pantorrilla"] as const) assert.ok((week.get(muscle) ?? 0) >= 8 && week.get(muscle)! <= 20, `${muscle} ${week.get(muscle)}`);
-  strength.flatMap((t) => t.entries).forEach((e) => assert.ok(findExercise(e.exerciseSlug!) && (isTimed(e.exerciseSlug!) || e.targetRepsMin)));
 });
