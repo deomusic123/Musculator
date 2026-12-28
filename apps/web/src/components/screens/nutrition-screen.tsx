@@ -1,6 +1,6 @@
 "use client";
 
-import { dayKey, mealTotals } from "@musculator/domain";
+import { completeDays, dayKey, mealTotals } from "@musculator/domain";
 import { useMemo, useState } from "react";
 import { ObjectBars } from "@/components/charts/object-bars";
 import { Screen } from "@/components/shell/screen";
@@ -40,7 +40,10 @@ export function NutritionScreen() {
       return { key, ...mealTotals(data.meals.filter((meal) => meal.day === key)) };
     });
   }, [data.meals, today]);
-  const logged = week.filter((item) => item.kcal > 0);
+  const { complete: logged, partial } = useMemo(() => {
+    if (!today) return { complete: [], partial: 0 };
+    return completeDays(data.meals.filter((meal) => meal.day >= shift(today, -7)), today, targets?.kcal);
+  }, [data.meals, targets?.kcal, today]);
   const scale = Math.max(targets?.kcal ?? 0, ...week.map((item) => item.kcal), 1);
 
   if (!today) return <Screen title="Comida">{null}</Screen>;
@@ -74,7 +77,7 @@ export function NutritionScreen() {
         </p>
         {targets && left !== null ? (
           <p className="mt-2 text-body font-[560] tracking-[-0.012em]">
-            {left >= 0 ? `Te quedan ${formatNumber(left, 0)}.` : `Te pasaste por ${formatNumber(-left, 0)}.`} <span className="font-normal text-label-2">Objetivo {formatNumber(targets.kcal, 0)}.</span>
+            {left >= 0 ? `Te quedan ${formatNumber(left, 0)}.` : `Te pasaste por ${formatNumber(-left, 0)}.`} <span className="font-normal text-label-2">Objetivo {formatNumber(targets.kcal, 0)}{targets.learned ? ", según lo que gastás de verdad" : ""}.</span>
           </p>
         ) : (
           <button type="button" onClick={() => setProfileOpen(true)} className="pressable mt-2 text-left text-body font-[560] tracking-[-0.012em]">
@@ -147,8 +150,8 @@ export function NutritionScreen() {
         />
         <p className="px-1 text-subhead text-label-2">
           {logged.length > 0
-            ? `Promedio de ${logged.length} ${logged.length === 1 ? "día cargado" : "días cargados"}: ${formatNumber(logged.reduce((sum, item) => sum + item.kcal, 0) / logged.length, 0)} kcal y ${formatNumber(logged.reduce((sum, item) => sum + item.protein, 0) / logged.length, 0)} g de proteína.`
-            : "Cuando cargues comidas vas a ver tu promedio acá."}
+            ? `Promedio de ${logged.length} ${logged.length === 1 ? "día completo" : "días completos"}: ${formatNumber(logged.reduce((sum, item) => sum + item.kcal, 0) / logged.length, 0)} kcal y ${formatNumber(logged.reduce((sum, item) => sum + item.protein, 0) / logged.length, 0)} g de proteína.${partial > 0 ? ` No cuenta ${partial === 1 ? "un día" : `${partial} días`} a medio cargar.` : ""}`
+            : "Cuando cargues un día entero vas a ver tu promedio acá."}
         </p>
       </section>
 

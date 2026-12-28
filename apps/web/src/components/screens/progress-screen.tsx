@@ -1,7 +1,7 @@
 "use client";
 
 import type { PersistedTrainingSessionSummary } from "@musculator/contracts";
-import { exerciseHistory, findExercise } from "@musculator/domain";
+import { exerciseHistory, findExercise, isAssisted } from "@musculator/domain";
 import { useMemo, useState } from "react";
 import { AnatomyMap } from "@/components/charts/anatomy-map";
 import { ObjectBars } from "@/components/charts/object-bars";
@@ -60,7 +60,7 @@ export function ProgressScreen() {
 
   const heatmap = buildConsistencyHeatmap(history);
   const activeDays = heatmap.filter((item) => item.sessions.length > 0).length;
-  const axes = inferBiomechanicalAxes(history);
+  const axes = inferBiomechanicalAxes(data.workouts);
   const weakest = [...axes].sort((left, right) => left.value - right.value)[0];
   const totalVolume = history.reduce((sum, item) => sum + item.totalLoadKg, 0);
   const hasHistory = history.length > 0;
@@ -153,7 +153,7 @@ export function ProgressScreen() {
                   onClick={() => setExercise(item.slug)}
                   leading={<Thumb name={gearFor(item.slug)} />}
                   title={findExercise(item.slug)?.name ?? item.slug}
-                  subtitle={item.last ? `${formatNumber(item.last, 0)} kg` : `${item.top.topReps} repeticiones`}
+                  subtitle={item.last ? `${formatNumber(item.last, 0)} kg` : isAssisted(item.slug) ? `${formatNumber(item.top.topWeight, 1)} kg de ayuda` : `${item.top.topReps} repeticiones`}
                   value={percent === null ? <span className="text-label-3">{item.sessions === 1 ? "1 vez" : `${item.sessions} veces`}</span> : `${percent > 0 ? "+" : ""}${formatNumber(percent, 0)}%`}
                 />
               );

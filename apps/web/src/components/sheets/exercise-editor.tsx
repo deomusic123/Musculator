@@ -1,6 +1,6 @@
 "use client";
 
-import { weightStep } from "@musculator/domain";
+import { isAssisted, weightStep } from "@musculator/domain";
 import { useState } from "react";
 import { SetEditor } from "@/components/training/set-editor";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ export function ExerciseEditorSheet({
             <section className="grid gap-1.5">
               <div className="flex items-end justify-between px-1">
                 <h2 className="section-title">Series</h2>
-                <span className="text-footnote text-label-2 tabular-nums">{formatVolume(entryVolume(entry.sets))}</span>
+                <span className="text-footnote text-label-2 tabular-nums">{formatVolume(entryVolume(entry.sets, entry.slug))}</span>
               </div>
               <div className="grid gap-2">
                 {entry.sets.map((set, setIndex) => (
@@ -72,7 +72,7 @@ export function ExerciseEditorSheet({
                         <IconTrash size={18} />
                       </button>
                     </div>
-                    <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
+                    <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug, set.weightKg)} assisted={isAssisted(entry.slug)} />
                   </div>
                 ))}
               </div>

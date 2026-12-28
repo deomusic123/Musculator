@@ -1,13 +1,13 @@
 # Musculator
 
-Entrenador personal en el teléfono, para una sola persona: entrenos, comidas, recuperación e informe para el entrenador.
+Entrenador personal en el teléfono, cada persona con su cuenta: entrenos, comidas, recuperación e informe para el entrenador.
 
 ## Cómo está hecho
 
 - `apps/web`: Next.js instalable en el iPhone (PWA). Funciona sin señal: guarda en el teléfono y envía cuando vuelve la conexión.
 - `packages/contracts`: formas de los datos (Zod).
 - `packages/domain`: catálogo de ejercicios y todas las cuentas (progresión, 1RM, recuperación, calorías).
-- Datos: un archivo SQLite en el servidor. No hace falta ningún otro servicio.
+- Datos: un archivo SQLite en el servidor, separado por cuenta. No hace falta ningún otro servicio.
 - IA: API de Claude. **La IA mira y el código calcula**: solo puede elegir ejercicios del catálogo, los pesos salen del historial y las calorías de la tabla USDA SR Legacy (dominio público). Lo que es estimación se muestra como estimación.
 
 `supabase/`, `n8n/`, `roadmap.md` y `arquitectura_base.md` son de la versión anterior y ya no se usan.
@@ -30,6 +30,13 @@ Requiere Node 22.13 o más nuevo.
 `apps/web/public/gear`: objetos propios hechos en Blender (webp, unos 5 MB en total). `lista.json` es lo que se guarda para usar sin señal: al sumar una imagen, agregarla ahí. Algunas frutas y verduras parten de modelos de Poly Haven (CC0).
 
 Qué dibujo lleva cada alimento y cada ejercicio se define en `apps/web/src/lib/ui/objects.ts`. `npm test` avisa si a alguno le falta el suyo. `cuerpo-frente` y `cuerpo-espalda` son el relieve del mapa muscular: salen de las mismas formas de `anatomy-map.tsx`.
+
+## Cuentas
+
+- Registro con nombre, correo, clave y código de invitación (`MUSCULATOR_INVITE`). Publicada y sin código, el registro queda cerrado. El link `/sign-up?codigo=...` ya lo trae puesto.
+- Las claves se guardan con scrypt. No hay correo de recuperación: `node scripts/nueva-clave.mjs correo` pone una nueva y cierra las sesiones de esa cuenta.
+- La primera cuenta que se crea hereda los datos de una base de la versión de una sola persona.
+- Después del registro van las preguntas de `components/onboarding/questionnaire.tsx`. Se guardan en el perfil (`profileSchema`), y las usan las cuentas, la IA y el informe. Al sumar una, agregar su texto en `lib/training/athlete.ts`.
 
 ## Respaldo
 

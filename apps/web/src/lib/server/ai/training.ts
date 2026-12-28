@@ -2,7 +2,7 @@ import "server-only";
 import { buildDossier, exerciseCatalog, findExercise, isTimed, repRange } from "@musculator/domain";
 import type { WorkoutDraftSet } from "@musculator/contracts";
 import { z } from "zod/v4";
-import { getData } from "../db";
+import { getData, getProfile } from "../db";
 import { AiError, askStructured, imageBlock } from "./client";
 
 const slugs = exerciseCatalog.map((exercise) => exercise.slug) as [string, ...string[]];
@@ -31,6 +31,7 @@ const MACHINE_SYSTEM = `Sos entrenador con años en sala de musculación e ident
 Cómo identificar:
 - Mirá el recorrido: dónde está el eje, qué se mueve, dónde apoyan espalda, pecho, rodillas o pies, de dónde sale el cable y si la carga es a discos o a placas. Leé el cartel si se ve.
 - Hay máquinas muy parecidas: abductores y aductores (la almohadilla va por fuera o por dentro), femoral sentado y extensión de cuádriceps, pec deck y vuelos posteriores, press de pecho y press de hombros. Si la foto no alcanza para distinguirlas, confianza "baja" o "media" y completá podria_ser con lo que hay que mirar para decidir.
+- En abductores y aductores mirá la cara acolchada: si queda hacia adentro, las piernas empujan hacia afuera (abductores); si queda hacia afuera, aprietan hacia adentro (aductores). En muchas la almohadilla gira y la misma máquina hace las dos: si no se ve claro, confianza "media", los dos ejercicios en la lista y la otra opción en podria_ser.
 - confianza "alta" solo si apostarías sin dudar. No inventes marca ni modelo.
 
 Qué explicar, en español rioplatense, frases cortas y concretas:
@@ -44,14 +45,14 @@ En ejercicios poné solo los que de verdad se hacen ahí. Si no hay equipamiento
 Catálogo de ejercicios:
 ${catalogText}`;
 
-export async function identifyMachine(image: unknown) {
-  const { profile } = getData();
+export async function identifyMachine(user: string, image: unknown) {
+  const profile = getProfile(user);
   const result = await askStructured({
     kind: "maquina",
     system: MACHINE_SYSTEM,
     schema: machineSchema,
     effort: "medium",
-    content: [imageBlock(image), { type: "text", text: `¿Qué máquina es y cómo se usa? Lesiones declaradas: ${profile.injuries || "ninguna"}.` }],
+    content: [imageBlock(image), { type: "text", text: `¿Qué máquina es y cómo se usa? Lesiones declaradas: ${[...profile.injuryAreas, profile.injuries].filter(Boolean).join(", ") || "ninguna"}.` }],
   });
 
   if (!result.es_equipo) throw new AiError("No veo una máquina o equipo en la foto. Probá de costado y que entre completa.", 422);
@@ -88,7 +89,12 @@ Criterio:
 - Primero los multiarticulares. 5 a 7 ejercicios y 14 a 22 series, salvo que pida otra cosa.
 - Compuestos de 6 a 10 repeticiones (4 a 6 si el objetivo es fuerza), aislamiento de 10 a 15.
 - Preferí ejercicios que ya hace, para poder medir progreso, y máquinas que ya guardó. Cambiá solo con motivo.
-- Respetá lesiones y molestias: elegí variantes que no las provoquen. Si algo suena a lesión sin diagnóstico, decí en el motivo que lo consulte con un profesional de la salud.
+- Entrena con lo que tiene (profile.place y profile.homeGear): en "sin_equipo", solo peso corporal; en "casa" o "gimnasio_chico", solo lo que marcó en homeGear, si marcó algo. "gimnasio" es sala completa.
+- La sesión entra en profile.sessionMinutes, contando descansos: unos 3 minutos por serie. Si es corto, menos ejercicios.
+- Sumá algo de volumen en profile.priorities. No incluyas lo que figura en profile.avoid. Tené en cuenta el cansancio de profile.sports.
+- Si profile.trainingNow es "pausa_larga" o nunca entrenó, volumen bajo y ejercicios simples.
+- Si hay profile.conditions y medicalOk no es true: sesión moderada, lejos del fallo, y en el motivo pedí el visto bueno médico antes de empezar.
+- Respetá lesiones y molestias (injuryAreas, injuries): elegí variantes que no las provoquen. Si algo suena a lesión sin diagnóstico, decí en el motivo que lo consulte con un profesional de la salud.
 - No indiques kilos: los pone la app según el historial. En ejercicios por tiempo, repeticiones son minutos.
 - Si la ficha tiene pocos datos, decilo en el motivo en vez de suponer.
 
@@ -97,8 +103,8 @@ Español rioplatense, directo. El pedido de la persona manda sobre estas prefere
 Catálogo de ejercicios:
 ${catalogText}`;
 
-export async function createPlan(request: string) {
-  const data = getData();
+export async function createPlan(user: string, request: string) {
+  const data = getData(user);
   const result = await askStructured({
     kind: "rutina",
     system: PLAN_SYSTEM,

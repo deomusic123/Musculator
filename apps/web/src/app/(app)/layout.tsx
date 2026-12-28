@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OnboardingGate } from "@/components/onboarding/gate";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import { ProfileSheet } from "@/components/sheets/profile-sheet";
 import { TrainingStoreProvider } from "@/lib/store/training-store";
@@ -8,7 +9,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <TrainingStoreProvider>
       <RegisterServiceWorker />
-      {children}
+      <OnboardingGate>{children}</OnboardingGate>
       <ProfileSheet />
     </TrainingStoreProvider>
   );

@@ -8,7 +8,7 @@ import type {
   WorkoutDraftSet,
   WorkoutRecord,
 } from "@musculator/contracts";
-import { findExercise } from "@musculator/domain";
+import { findExercise, isAssisted } from "@musculator/domain";
 
 /* Pure derivations shared by every screen. No React, no I/O. */
 
@@ -168,14 +168,17 @@ export function sessionTotals(session: TrainingSessionDraft) {
   session.entries.forEach((entry) =>
     entry.sets.forEach((set) => {
       sets += 1;
-      volume += (set.reps ?? 0) * (set.weightKg ?? 0);
+      volume += entryVolume([set], entry.slug);
     }),
   );
 
   return { exercises: session.entries.length, sets, volume };
 }
 
-export function entryVolume(sets: WorkoutDraftSet[]) {
+/** Kilos levantados. En maquinas asistidas los kilos son ayuda y no suman. */
+export function entryVolume(sets: WorkoutDraftSet[], slug = "") {
+  if (isAssisted(slug)) return 0;
+
   return sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0);
 }
 
@@ -258,25 +261,34 @@ export interface BiomechanicalAxis {
   value: number;
 }
 
-export function inferBiomechanicalAxes(history: PersistedTrainingSessionSummary[]): BiomechanicalAxis[] {
-  const limit = new Date();
-  limit.setDate(limit.getDate() - 30);
+type Axis = "verticalPull" | "horizontalPull" | "push" | "knee" | "posteriorChain" | "conditioning";
 
-  const totals = { verticalPull: 0, horizontalPull: 0, push: 0, posteriorChain: 0, conditioning: 0 };
-  const sumOf = (session: PersistedTrainingSessionSummary, slugs: string[]) =>
-    session.topMuscles.filter((muscle) => slugs.includes(muscle.muscleSlug)).reduce((sum, muscle) => sum + muscle.totalSets, 0);
+/** A que movimiento suma cada ejercicio. Brazos, trapecio, pantorrilla y core no definen el equilibrio. */
+function axisOf(slug: string): Axis | null {
+  const exercise = findExercise(slug);
+  if (!exercise) return null;
+  const { movementPattern: pattern, primaryMuscle: muscle } = exercise;
+  if (pattern === "locomotion_metabolic") return "conditioning";
+  if (muscle === "dorsal") return pattern === "vertical_pull" ? "verticalPull" : "horizontalPull";
+  if (muscle === "deltoides-posterior") return "horizontalPull";
+  if (muscle === "pectoral" || muscle === "deltoides-anterior") return "push";
+  if (muscle === "cuadriceps") return "knee";
+  if (muscle === "femoral" || muscle === "gluteo" || muscle === "lumbar") return "posteriorChain";
 
-  history
-    .filter((session) => new Date(session.startedAt) >= limit)
-    .forEach((session) => {
-      const title = session.title.toLowerCase();
+  return null;
+}
 
-      totals.verticalPull += sumOf(session, ["dorsal", "biceps"]) + (/pull|jalon|amplitud/.test(title) ? session.totalSets * 0.4 : 0);
-      totals.horizontalPull += sumOf(session, ["trapecio", "dorsal"]) + (/remo|row|densidad/.test(title) ? session.totalSets * 0.4 : 0);
-      totals.push += sumOf(session, ["pectoral", "triceps", "deltoides-anterior"]) + (/push|press|pecho|hombro/.test(title) ? session.totalSets * 0.45 : 0);
-      totals.posteriorChain +=
-        sumOf(session, ["femoral", "gluteo", "lumbar"]) + (/pierna|legs|posterior|deadlift|rumano|glute/.test(title) ? session.totalSets * 0.45 : 0);
-      totals.conditioning += isConditioningSession(session.title) ? Math.max(session.totalSets, 6) : 0;
+/** Series de los ultimos 30 dias por tipo de movimiento, segun los ejercicios hechos. En cardio, cada 5 minutos valen una serie. */
+export function inferBiomechanicalAxes(workouts: WorkoutRecord[], now = Date.now()): BiomechanicalAxis[] {
+  const totals: Record<Axis, number> = { verticalPull: 0, horizontalPull: 0, push: 0, knee: 0, posteriorChain: 0, conditioning: 0 };
+
+  workouts
+    .filter((record) => now - new Date(record.startedAt).getTime() <= 30 * 86_400_000)
+    .flatMap((record) => record.entries)
+    .forEach((entry) => {
+      const axis = axisOf(entry.slug);
+      if (!axis) return;
+      totals[axis] += axis === "conditioning" ? entry.sets.reduce((sum, set) => sum + (set.durationMinutes ?? 0), 0) / 5 : entry.sets.filter((set) => set.rpe === undefined || set.rpe >= 6).length;
     });
 
   const max = Math.max(...Object.values(totals), 1);
@@ -286,8 +298,9 @@ export function inferBiomechanicalAxes(history: PersistedTrainingSessionSummary[
     { key: "verticalPull", label: "Tracción vertical", shortLabel: "Tracción V", value: pct(totals.verticalPull) },
     { key: "horizontalPull", label: "Tracción horizontal", shortLabel: "Tracción H", value: pct(totals.horizontalPull) },
     { key: "push", label: "Empuje", shortLabel: "Empuje", value: pct(totals.push) },
+    { key: "knee", label: "Cuádriceps", shortLabel: "Cuádriceps", value: pct(totals.knee) },
     { key: "posteriorChain", label: "Cadena posterior", shortLabel: "Posterior", value: pct(totals.posteriorChain) },
-    { key: "conditioning", label: "Acondicionamiento", shortLabel: "Cardio", value: pct(totals.conditioning) },
+    { key: "conditioning", label: "Cardio", shortLabel: "Cardio", value: pct(totals.conditioning) },
   ];
 }
 
@@ -359,7 +372,7 @@ export function summarizeRecord(record: WorkoutRecord): PersistedTrainingSession
     if (!muscle) return;
     const current = muscles.get(muscle) ?? { muscleSlug: muscle, muscleName: muscleLabel[muscle], totalSets: 0, totalLoadKg: 0 };
     current.totalSets += entry.sets.length;
-    current.totalLoadKg += entryVolume(entry.sets);
+    current.totalLoadKg += entryVolume(entry.sets, entry.slug);
     muscles.set(muscle, current);
   });
 
@@ -368,7 +381,7 @@ export function summarizeRecord(record: WorkoutRecord): PersistedTrainingSession
     title: record.title,
     startedAt: record.startedAt,
     totalSets: sets.length,
-    totalLoadKg: entryVolume(sets),
+    totalLoadKg: record.entries.reduce((sum, entry) => sum + entryVolume(entry.sets, entry.slug), 0),
     peakRpe: Math.max(0, ...efforts),
     averageRpe: efforts.length ? efforts.reduce((sum, value) => sum + value, 0) / efforts.length : 0,
     topMuscles: Array.from(muscles.values()).sort((left, right) => right.totalSets - left.totalSets),

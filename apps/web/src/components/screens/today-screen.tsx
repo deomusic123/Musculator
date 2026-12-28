@@ -31,7 +31,7 @@ export function TodayScreen() {
   const tips = today ? dailyTips(data, today, readiness, targets) : [];
   const gear = gearFor(session.entries[0]?.slug);
   const muscles = Array.from(new Set(session.entries.map((entry) => muscleLabel[entry.primaryMuscle].split(" ")[0]!))).slice(0, 3);
-  const muscleText = capitalize(muscles.join(", ").replace(/, ([^,]*)$/, " y $1").toLowerCase());
+  const muscleText = capitalize(muscles.join(", ").replace(/, ([^,]*)$/, " y $1").toLowerCase().replace(/ y (?=i)/, " e "));
   const proteinLeft = targets ? Math.round(targets.protein - eaten.protein) : null;
 
   // La fecha depende del telefono: hasta conocerla no se escribe.
@@ -193,7 +193,7 @@ function WeekBars() {
   const days = strip.map((item) => {
     const records = data.workouts.filter((record) => dayKey(new Date(record.startedAt)) === item.key);
     const entries = records.flatMap((record) => record.entries);
-    return { ...item, records: records.length, kg: entries.reduce((sum, entry) => sum + entryVolume(entry.sets), 0), gear: gearFor(entries[0]?.slug) };
+    return { ...item, records: records.length, kg: entries.reduce((sum, entry) => sum + entryVolume(entry.sets, entry.slug), 0), gear: gearFor(entries[0]?.slug) };
   });
   const top = Math.max(...days.map((item) => item.kg), 1);
   const total = days.reduce((sum, item) => sum + item.kg, 0);

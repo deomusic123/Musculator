@@ -13,14 +13,22 @@ import { MealImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
 import { Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import type { PlateResult } from "@/lib/server/ai/meal";
+import type { PlateQuestion, PlateResult } from "@/lib/server/ai/meal";
 import { newId, useTraining } from "@/lib/store/training-store";
 import { formatNumber } from "@/lib/training/metrics";
+import { plateRange } from "@/lib/training/plate";
 import { cn } from "@/lib/ui/cn";
 import { foodPicture, mealPictures } from "@/lib/ui/objects";
 import { photoToBase64, postJson } from "@/lib/ui/photo";
 
-type DraftItem = MealItem & { gramsMin?: number; gramsMax?: number; confidence?: Confidence };
+type DraftItem = MealItem & { gramsMin?: number | undefined; gramsMax?: number | undefined; confidence?: Confidence; measure?: string };
+
+interface Photo {
+  base64: string;
+  preview: string;
+}
+
+const MAX_PHOTOS = 3;
 
 export interface MealDraft {
   id: string;
@@ -29,8 +37,10 @@ export interface MealDraft {
   name: string;
   source: Meal["source"];
   items: DraftItem[];
-  questions: string[];
-  photo?: { base64: string; preview: string };
+  questions: PlateQuestion[];
+  photos: Photo[];
+  /** Lo que la persona ya aclaro, para no perderlo al recalcular. */
+  notes: string[];
 }
 
 const originLabel = { usda: "Tabla USDA", ia: "Estimado por IA", manual: "Cargado a mano" } as const;
@@ -52,7 +62,29 @@ function withGrams(item: DraftItem, grams: number): DraftItem {
   const ratio = item.grams > 0 ? grams / item.grams : 0;
   if (ratio === 0 || !Number.isFinite(ratio)) return item;
 
-  return { ...item, grams, kcal: Math.round(item.kcal * ratio), protein: round1(item.protein * ratio), carbs: round1(item.carbs * ratio), fat: round1(item.fat * ratio), fiber: round1(item.fiber * ratio) };
+  return { ...item, grams, gramsMin: undefined, gramsMax: undefined, kcal: Math.round(item.kcal * ratio), protein: round1(item.protein * ratio), carbs: round1(item.carbs * ratio), fat: round1(item.fat * ratio), fiber: round1(item.fiber * ratio) };
+}
+
+/** Lo que la persona ya toco cuenta como dato al recalcular. */
+function weighedNote(items: DraftItem[]) {
+  const weighed = items.filter(isCorrected).map((item) => `${item.name}: ${Math.round(item.grams)} g`);
+
+  return weighed.length > 0 ? [`Gramos corregidos por la persona: ${weighed.join(", ")}`] : [];
+}
+
+function removedNote(draft: MealDraft, items: DraftItem[]) {
+  const removed = draft.items.filter((item) => item.seenGrams !== undefined && !items.some((other) => other.name === item.name)).map((item) => item.name);
+
+  return removed.length > 0 ? [`No hay: ${removed.join(", ")}`] : [];
+}
+
+const isCorrected = (item: DraftItem) => item.seenGrams !== undefined && Math.round(item.grams) !== Math.round(item.seenGrams);
+
+/** Si vuelve el mismo alimento, los gramos corregidos no se pierden. */
+function keepWeighed(item: DraftItem, before: DraftItem[] = []): DraftItem {
+  const same = before.find((other) => other.name === item.name && isCorrected(other));
+
+  return same ? { ...withGrams(item, same.grams), seenGrams: same.seenGrams } : item;
 }
 
 /** Abrir una comida: por foto, a mano o una ya guardada. */
@@ -64,13 +96,17 @@ export function useMealSheet(day: string) {
   const [saved, setSaved] = useState(false);
   const attempt = useRef(0);
 
-  const analyze = async (photo: { base64: string; preview: string }, note = "") => {
+  const analyze = async (photos: Photo[], notes: string[] = [], again?: { draft: MealDraft; name: string; items: DraftItem[] }) => {
     const current = ++attempt.current;
-    setPreview(photo.preview);
+    setPreview(photos.at(-1)!.preview);
     try {
-      const plate = await postJson<PlateResult>("/api/ai/meal", { image: photo.base64, note });
+      const plate = await postJson<PlateResult>("/api/ai/meal", { images: photos.map((photo) => photo.base64), note: [...notes, ...(again ? weighedNote(again.items) : [])].join(". ") });
       if (current !== attempt.current) return;
-      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: plate.name, source: "photo", items: plate.items, questions: plate.questions, photo });
+      const base = again?.draft ?? { day, eatenAt: eatenAt(day, today) };
+      // Lo agregado a mano no estaba en la foto: se conserva.
+      const added = again?.items.filter((item) => item.seenGrams === undefined) ?? [];
+      const renamed = again && again.name !== again.draft.name;
+      setDraft({ id: newId(), day: base.day, eatenAt: base.eatenAt, name: renamed ? again.name : plate.name, source: "photo", items: [...plate.items.map((item) => keepWeighed(item, again?.items)), ...added], questions: plate.questions, photos, notes });
       setSaved(false);
     } catch (error) {
       if (current === attempt.current) toast((error as Error).message, "error");
@@ -81,7 +117,7 @@ export function useMealSheet(day: string) {
 
   const picker = usePhotoPicker((file) => {
     photoToBase64(file)
-      .then((photo) => analyze(photo))
+      .then((photo) => analyze([photo]))
       .catch((error: Error) => toast(error.message, "error"));
   });
   const close = () => {
@@ -94,11 +130,11 @@ export function useMealSheet(day: string) {
     openPhoto: picker.open,
     openManual: () => {
       setSaved(false);
-      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [] });
+      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [], photos: [], notes: [] });
     },
     openMeal: (meal: Meal) => {
       setSaved(true);
-      setDraft({ ...meal, questions: [] });
+      setDraft({ ...meal, questions: [], photos: [], notes: [] });
     },
     element: (
       <>
@@ -112,7 +148,7 @@ export function useMealSheet(day: string) {
             draft={draft}
             saved={saved}
             onClose={close}
-            onAgain={(note) => draft.photo && void analyze(draft.photo, note)}
+            onAgain={(next) => void analyze([...draft.photos, ...next.photos], [...draft.notes, ...removedNote(draft, next.items), ...next.notes], { draft, name: next.name, items: next.items })}
             onDelete={() => {
               removeDoc("meal", draft.id);
               toast("Comida borrada");
@@ -125,20 +161,23 @@ export function useMealSheet(day: string) {
   };
 }
 
-function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (note: string) => void; onDelete: () => void }) {
+function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (next: { photos: Photo[]; notes: string[]; name: string; items: DraftItem[] }) => void; onDelete: () => void }) {
   const { saveMeal } = useTraining();
   const toast = useToast();
   const [name, setName] = useState(draft.name);
   const [items, setItems] = useState(draft.items);
   const [note, setNote] = useState("");
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(draft.items.length === 0);
   const totals = mealTotals([{ ...draft, items }]);
-  const range = items.some((item) => item.gramsMin !== undefined)
-    ? {
-        low: Math.round(items.reduce((sum, item) => sum + (item.gramsMin !== undefined && item.grams > 0 ? (item.kcal * item.gramsMin) / item.grams : item.kcal), 0)),
-        high: Math.round(items.reduce((sum, item) => sum + (item.gramsMax !== undefined && item.grams > 0 ? (item.kcal * item.gramsMax) / item.grams : item.kcal), 0)),
-      }
-    : null;
+  const range = items.some((item) => item.gramsMin !== undefined) ? plateRange(items) : null;
+  const again = (next: { photos?: Photo[]; notes?: string[] }) => onAgain({ photos: next.photos ?? [], notes: next.notes ?? [], name: name.trim() || draft.name, items });
+  const side = usePhotoPicker((file) => {
+    photoToBase64(file)
+      .then((photo) => again({ photos: [photo], notes: answers() }))
+      .catch((error: Error) => toast(error.message, "error"));
+  });
+  const answers = () => [...draft.questions.flatMap((question) => (picked[question.text] ? [`${question.text} ${picked[question.text]}`] : [])), ...(note.trim() ? [note.trim()] : [])];
   const update = (index: number, next: DraftItem) => setItems((current) => current.map((item, position) => (position === index ? next : item)));
 
   const save = () => {
@@ -148,7 +187,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
       eatenAt: draft.eatenAt,
       name: name.trim() || "Comida",
       source: draft.source,
-      items: items.map(({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin }) => ({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin })),
+      items: items.map(({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin, seenGrams }) => ({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin, ...(seenGrams === undefined ? {} : { seenGrams }) })),
     });
     toast(`${name.trim() || "Comida"} guardada: ${totals.kcal} kcal`);
     onClose();
@@ -170,9 +209,9 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
       >
         <div className="grid grid-cols-1 gap-6 pt-1">
           <section>
-            {draft.photo ? (
+            {draft.photos[0] ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.photo.preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
+              <img src={draft.photos[0].preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
             ) : (
               <MealImage names={items.length > 0 ? mealPictures({ name, items }) : ["plato-vacio"]} className="mb-4 h-[190px]" />
             )}
@@ -182,7 +221,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
             </p>
             {range && range.high > range.low ? (
               <p className="mt-2 text-callout font-[560]">
-                Por la foto, entre {formatNumber(range.low, 0)} y {formatNumber(range.high, 0)}. <span className="font-normal text-label-2">Ajustá los gramos.</span>
+                Por la foto, entre {formatNumber(range.low, 0)} y {formatNumber(range.high, 0)}. <span className="font-normal text-label-2">Si la pesás y corregís los gramos, la próxima foto acierta más.</span>
               </p>
             ) : null}
             <div className="mt-4 grid grid-cols-3 gap-1.5">
@@ -192,27 +231,48 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
             </div>
           </section>
 
-          {draft.questions.length > 0 && draft.photo ? (
-            <section className="grid grid-cols-1 gap-3 rounded-card bg-tint-soft p-4">
+          {draft.photos.length > 0 ? (
+            <section className="grid grid-cols-1 gap-4 rounded-card bg-tint-soft p-4">
               <p className="text-headline font-semibold">Para afinar el cálculo</p>
-              <ul className="grid gap-1 text-subhead">
-                {draft.questions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-              <div className="flex gap-2">
-                <input
-                  value={note}
-                  maxLength={400}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder="Escribí la respuesta"
-                  aria-label="Respuesta para afinar"
-                  className="h-12 w-0 min-w-0 flex-1 rounded-full bg-fill-3 px-4 text-body outline-none placeholder:text-label-3"
-                />
-                <Button className="px-4" disabled={!note.trim()} onClick={() => onAgain(note.trim())}>
+              {draft.questions.map((question) => (
+                <div key={question.text} className="grid gap-2">
+                  <p className="text-subhead">{question.text}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {question.options.map((option) => {
+                      const active = picked[question.text] === option;
+
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setPicked((current) => ({ ...current, [question.text]: active ? "" : option }))}
+                          className={cn("pressable min-h-11 rounded-full px-4 text-subhead font-semibold", active ? "white-tile" : "bg-fill-3")}
+                        >
+                          {option}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              <input
+                value={note}
+                maxLength={300}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Contá algo que no se ve"
+                aria-label="Dato para afinar"
+                className="h-12 w-full min-w-0 rounded-full bg-fill-3 px-4 text-body outline-none placeholder:text-label-3"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Button className="px-2" variant="gray" disabled={draft.photos.length >= MAX_PHOTOS} onClick={side.open}>
+                  Foto de costado
+                </Button>
+                <Button className="px-2" disabled={answers().length === 0} onClick={() => again({ notes: answers() })}>
                   Recalcular
                 </Button>
               </div>
+              {side.element}
             </section>
           ) : null}
 
@@ -253,6 +313,8 @@ function Macro({ label, value, main }: { label: string; value: number; main?: bo
 
 function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (item: DraftItem) => void; onRemove: () => void }) {
   const [text, setText] = useState<string | null>(null);
+  // Se escala siempre desde el valor del que se partio: pasar por 1 y 15 para escribir 150 arrastraria el redondeo.
+  const base = useRef(item);
 
   return (
     <div className="grid gap-2.5 rounded-group bg-grouped-2 p-3 shadow-card">
@@ -263,6 +325,7 @@ function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (it
           <p className="mt-0.5 text-[14px] leading-[18px] text-label-2 tabular-nums">
             {formatNumber(item.kcal, 0)} kcal, {formatNumber(item.protein, 0)} g de proteína
           </p>
+          {item.measure ? <p className="mt-0.5 text-[13px] leading-[17px] text-label-3">{item.measure}</p> : null}
         </div>
         <button type="button" aria-label={`Quitar ${item.name}`} onClick={onRemove} className="pressable -mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-label-2">
           <IconTrash size={18} />
@@ -278,11 +341,14 @@ function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (it
             aria-label={`Gramos de ${item.name}`}
             inputMode="numeric"
             value={text ?? String(Math.round(item.grams))}
-            onFocus={(event) => event.currentTarget.select()}
+            onFocus={(event) => {
+              base.current = item;
+              event.currentTarget.select();
+            }}
             onChange={(event) => {
               const next = event.target.value.replace(/\D/g, "").slice(0, 4);
               setText(next);
-              if (Number(next) > 0) onChange(withGrams(item, Number(next)));
+              if (Number(next) > 0) onChange(withGrams(base.current, Number(next)));
             }}
             onBlur={() => setText(null)}
             className="h-11 w-12 bg-transparent text-right text-headline font-bold outline-none"
@@ -349,7 +415,8 @@ function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
   }, [data.meals, open]);
 
   const pickUsual = (item: MealItem) => {
-    onPick({ ...item });
+    // Sin lo que vio la foto de aquella vez: aca se agrega a mano.
+    onPick({ ...item, seenGrams: undefined });
     toast(`${item.name}: ${Math.round(item.grams)} g`);
     onClose();
   };

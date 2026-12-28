@@ -133,7 +133,7 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
             leading={<Thumb name={gearFor(entry.slug)} />}
             title={entry.name}
             subtitle={describeSets(entry.sets).replace(/ · RPE \d+$/, "")}
-            value={entryVolume(entry.sets) > 0 ? formatVolume(entryVolume(entry.sets)) : undefined}
+            value={entryVolume(entry.sets, entry.slug) > 0 ? formatVolume(entryVolume(entry.sets, entry.slug)) : undefined}
           />
         ))}
         <ListRow

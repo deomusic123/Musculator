@@ -26,3 +26,20 @@ export const commonFoods: [number, string, number][] = [
   [173461, "Dulce de leche", 20], [174987, "Medialuna o croissant de manteca", 45], [167575, "Helado de vainilla", 100], [172697, "Torta de chocolate", 80], [167542, "Barrita de cereal", 25], [171646, "Granola casera", 40],
   [169098, "Jugo de naranja exprimido", 200], [173227, "Té negro", 200], [171917, "Té verde", 200],
 ];
+
+const foodWords = (text: string) => (text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").match(/[a-z]{4,}/g) ?? []).map((word) => word.replace(/s$/, ""));
+
+/** Los que comparten palabras con un nombre en español, del mas parecido al menos. */
+export function matchCommonFoods(name: string, limit = 4) {
+  const wanted = new Set(foodWords(name));
+
+  return commonFoods
+    .map((food) => {
+      const own = foodWords(food[1]);
+      return { food, shared: own.filter((word) => wanted.has(word)).length / Math.max(own.length, 1) };
+    })
+    .filter((item) => item.shared > 0)
+    .sort((left, right) => right.shared - left.shared)
+    .slice(0, limit)
+    .map((item) => item.food);
+}

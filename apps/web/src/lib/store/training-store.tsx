@@ -23,10 +23,10 @@ import {
   dayKey,
   latestWeight,
   newRecords,
-  nutritionTargets,
+  personalTargets,
   realReadiness,
   suggestNext,
-  type NutritionTargets,
+  type PersonalTargets,
   type PersonalRecord,
   type Readiness,
   type Suggestion,
@@ -237,6 +237,7 @@ type Mutation = { method: "PUT"; kind: DocKind; body: unknown } | { method: "DEL
 const collectionOf: Partial<Record<DocKind, Collection>> = { workout: "workouts", meal: "meals", machine: "machines", routine: "routines" };
 
 const emptyData: AppState = {
+  account: null,
   profile: emptyProfile,
   workouts: [],
   meals: [],
@@ -322,7 +323,7 @@ interface TrainingStore {
   saveWorkout: (record: WorkoutRecord) => PersonalRecord[];
   removeDoc: (kind: "workout" | "meal" | "machine" | "routine", id: string) => void;
   weightKg: number | null;
-  targets: NutritionTargets | null;
+  targets: PersonalTargets | null;
   readiness: Readiness;
 
   session: TrainingSessionDraft;
@@ -378,7 +379,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
   const totals = useMemo(() => sessionTotals(workout.session), [workout.session]);
   const history = useMemo(() => data.workouts.map(summarizeRecord), [data.workouts]);
   const weightKg = useMemo(() => latestWeight(data.days) ?? data.profile.weightKg, [data.days, data.profile.weightKg]);
-  const targets = useMemo(() => nutritionTargets(data.profile, weightKg), [data.profile, weightKg]);
+  const targets = useMemo(() => personalTargets({ profile: data.profile, meals: data.meals, days: data.days }), [data.profile, data.meals, data.days]);
   const day = useMemo<DayLog>(
     () => data.days.find((item) => item.day === today) ?? { day: today, waterMl: 0, sleepHours: null, weightKg: null, pain: null },
     [data.days, today],
@@ -501,7 +502,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     ({ slug, sets, reps, exact }: PlannedExercise): TrainingSessionEntry => {
       const base = createEntryFromCatalog(slug);
       if (exact?.length) return { ...base, sets: exact };
-      const suggestion = suggestNext(data.workouts, slug, data.profile.goal);
+      const suggestion = suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile);
       const source = suggestion.sets.length > 0 ? suggestion.sets : base.sets;
       const timed = source[0]?.durationMinutes !== undefined;
       const count = sets ?? source.length;
@@ -515,7 +516,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
         }),
       };
     },
-    [data.workouts, data.profile.goal],
+    [data.workouts, data.profile],
   );
 
   const loadPlan = useCallback(
@@ -596,7 +597,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     patchSession: (patch) => dispatch({ type: "patch-session", patch }),
     applyTemplate,
     loadPlan,
-    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal),
+    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile),
     addExercise: (slug) => dispatch({ type: "add-exercise", entry: buildEntry({ slug }) }),
     removeEntry: (entryIndex) => dispatch({ type: "remove-entry", entryIndex }),
     moveEntry: (entryIndex, direction) => dispatch({ type: "move-entry", entryIndex, direction }),

@@ -36,7 +36,7 @@ export function aiClient() {
   if (!process.env.ANTHROPIC_API_KEY) throw new AiError("La IA todavía no está activada: falta la clave en el servidor.", 503);
   if (monthSpend() >= monthLimit()) throw new AiError(`Llegaste al tope de IA de este mes (USD ${monthLimit()}).`, 402);
 
-  return new Anthropic({ timeout: 90_000, maxRetries: 1 });
+  return new Anthropic({ timeout: 150_000, maxRetries: 1 });
 }
 
 export function track(kind: string, message: Anthropic.Beta.BetaMessage) {

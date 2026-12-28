@@ -1,6 +1,6 @@
 "use client";
 
-import { findExercise, weightStep, type PersonalRecord } from "@musculator/domain";
+import { findExercise, isAssisted, weightStep, type PersonalRecord } from "@musculator/domain";
 import type { WorkoutRecord } from "@musculator/contracts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { bigTitle, Glow, ObjectImage, plateColor, PlateStack, Thumb } from "@/co
 import { ActionSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useNow, useTraining } from "@/lib/store/training-store";
-import { describeSets, formatDuration, formatKg, formatNumber, formatRelativeDay, formatVolume } from "@/lib/training/metrics";
+import { entryVolume, describeSets, formatDuration, formatKg, formatNumber, formatRelativeDay, formatVolume } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
 import { BAR_KG, gearFor, glowFor, platesPerSide } from "@/lib/ui/objects";
 import { playRestOver, unlockSound } from "@/lib/ui/sound";
@@ -159,7 +159,8 @@ export function LiveScreen() {
   const allDone = nextEntry < 0;
   const suggestion = suggestionFor(entry.slug);
   const last = suggestion.last;
-  const lastTop = last ? Math.max(...last.sets.map((item) => item.weightKg ?? 0)) : 0;
+  const lastTop = last?.topWeight ?? 0;
+  const assisted = isAssisted(entry.slug);
   const machine = data.machines.find((item) => item.settings && item.slugs.includes(entry.slug));
   const equipment = findExercise(entry.slug)?.equipment;
   const gear = gearFor(entry.slug);
@@ -238,10 +239,10 @@ export function LiveScreen() {
               <p className="text-callout text-label-2">{allDone && !valid ? "Terminaste todas las series" : `Serie ${setIndex + 1} de ${entry.sets.length}${done ? ", hecha" : ""}`}</p>
               <p className="big-number mt-1.5 -ml-1 text-[84px]">
                 {set.durationMinutes ? formatNumber(set.durationMinutes) : noWeight ? (set.reps ?? 0) : <CountUp key={entry.slug} value={kg} format={(value) => formatKg(value === kg ? kg : Math.round(value))} />}
-                <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">{set.durationMinutes ? "min" : noWeight ? "repeticiones" : "kg"}</span>
+                <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">{set.durationMinutes ? "min" : noWeight ? "repeticiones" : assisted ? "kg de ayuda" : "kg"}</span>
               </p>
               <p className="mt-2 text-body font-[560] tracking-[-0.012em]">
-                {set.durationMinutes || (noWeight && bodyweight) ? (last ? "" : "Primera vez.") : noWeight ? "Falta elegir el peso." : `${set.reps ?? 0} repeticiones.`} {compare ? <span className="font-normal text-label-2">{compare}</span> : null}
+                {set.durationMinutes || (noWeight && bodyweight) ? (last ? "" : "Primera vez.") : noWeight ? (assisted ? "Sin ayuda." : "Falta elegir el peso.") : `${set.reps ?? 0} repeticiones.`} {compare ? <span className="font-normal text-label-2">{compare}</span> : null}
               </p>
             </>
           )}
@@ -299,7 +300,7 @@ export function LiveScreen() {
           </ul>
 
           <div className="mt-2.5">
-            <SetEditor key={`${entryIndex}-${setIndex}`} entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} firstWeight={equipment === "Barra" ? BAR_KG : undefined} />
+            <SetEditor key={`${entryIndex}-${setIndex}`} entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug, set.weightKg)} assisted={assisted} firstWeight={equipment === "Barra" ? BAR_KG : undefined} />
           </div>
         </section>
 
@@ -412,11 +413,11 @@ export function LiveScreen() {
   );
 }
 
-const recordLabel = { fuerza: "Máximo estimado", peso: "Peso", repeticiones: "Repeticiones" } as const;
+const recordLabel = { fuerza: "Máximo estimado", peso: "Peso", repeticiones: "Repeticiones", ayuda: "Menos ayuda" } as const;
 
 function Summary({ record, records, onClose }: { record: WorkoutRecord; records: PersonalRecord[]; onClose: () => void }) {
   const sets = record.entries.flatMap((entry) => entry.sets);
-  const volume = sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0);
+  const volume = record.entries.reduce((sum, entry) => sum + entryVolume(entry.sets, entry.slug), 0);
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col px-5 pt-[calc(env(safe-area-inset-top)+24px)] pb-[max(env(safe-area-inset-bottom),20px)]">

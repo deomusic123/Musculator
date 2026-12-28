@@ -59,7 +59,7 @@ function MetricPill({ label, value, min, max, step, first, onChange, wide }: { l
 }
 
 /** Editor de una serie: botones grandes para el pulgar, o tocar el numero y escribirlo. */
-export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5, firstWeight }: { entryIndex: number; setIndex: number; set: WorkoutDraftSet; weightStep?: number | undefined; /** Con barra, el primer toque ya cuenta la barra. */ firstWeight?: number | undefined }) {
+export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5, firstWeight, assisted }: { entryIndex: number; setIndex: number; set: WorkoutDraftSet; weightStep?: number | undefined; /** Con barra, el primer toque ya cuenta la barra. */ firstWeight?: number | undefined; /** Los kilos son ayuda de la maquina. */ assisted?: boolean | undefined }) {
   const { setValue } = useTraining();
   const change = (field: SetField) => (value: number) => setValue(entryIndex, setIndex, field, value);
 
@@ -69,7 +69,7 @@ export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5, firstWe
         <MetricPill wide label="Minutos" value={set.durationMinutes} min={0.5} max={240} step={set.durationMinutes < 5 ? 0.5 : 1} onChange={change("durationMinutes")} />
       ) : (
         <>
-          <MetricPill label="Kg" value={set.weightKg ?? 0} min={0} max={500} step={weightStep} first={firstWeight} onChange={change("weightKg")} />
+          <MetricPill label={assisted ? "Kg de ayuda" : "Kg"} value={set.weightKg ?? 0} min={0} max={500} step={weightStep} first={firstWeight} onChange={change("weightKg")} />
           <MetricPill label="Reps" value={set.reps ?? 0} min={1} max={100} step={1} onChange={change("reps")} />
         </>
       )}

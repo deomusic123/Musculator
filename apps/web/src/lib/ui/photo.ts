@@ -29,7 +29,7 @@ export async function postJson<T>(url: string, body: unknown): Promise<T> {
     throw new Error("Sin conexión. Probá de nuevo cuando tengas señal.");
   }
   const raw = (await response.json().catch(() => null)) as { error?: string } | null;
-  if (response.status === 401 && url !== "/api/login") window.location.assign("/sign-in");
+  if (response.status === 401 && url !== "/api/login" && url !== "/api/register") window.location.assign("/sign-in");
   if (!response.ok) throw new Error(raw?.error ?? "Algo falló. Probá de nuevo.");
 
   return raw as T;

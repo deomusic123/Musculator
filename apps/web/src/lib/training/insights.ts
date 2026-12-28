@@ -1,5 +1,5 @@
 import type { AppState, MuscleGroupSlug, MuscleLoadSummary } from "@musculator/contracts";
-import { findExercise, mealTotals, muscleRecovery, muscleSets, weightTrend, type NutritionTargets, type Readiness } from "@musculator/domain";
+import { avoidsDeficit, completeDays, dayKey, findExercise, latestWeight, mealTotals, muscleRecovery, muscleSets, steadySlope, weightSignal, type PersonalTargets, type Readiness } from "@musculator/domain";
 import { formatNumber, muscleLabel } from "./metrics";
 
 const DAY = 86_400_000;
@@ -41,7 +41,7 @@ export function weeklyMuscles(workouts: AppState["workouts"], now = Date.now()) 
 }
 
 /** Avisos con datos propios. Si no hay datos suficientes, no se dice nada. */
-export function dailyTips(data: AppState, today: string, readiness: Readiness, targets: NutritionTargets | null, now = new Date()): string[] {
+export function dailyTips(data: AppState, today: string, readiness: Readiness, targets: PersonalTargets | null, now = new Date()): string[] {
   const tips: string[] = [];
 
   if (readiness.limiting) {
@@ -62,12 +62,36 @@ export function dailyTips(data: AppState, today: string, readiness: Readiness, t
     if (eaten.kcal > 0 && missing >= 25) tips.push(`Te faltan unos ${missing} g de proteína para tu objetivo de hoy.`);
   }
 
-  const trend = weightTrend(data.days.filter((day) => now.getTime() - new Date(`${day.day}T12:00:00`).getTime() <= 28 * DAY));
-  if (trend !== null) {
-    if (data.profile.goal === "volumen" && trend < 0.05) tips.push(`Tu peso está quieto (${formatNumber(trend, 2)} kg por semana) y buscás volumen. Sumá unas 150 kcal por día.`);
-    if (data.profile.goal === "definicion" && trend > -0.1) tips.push(`Tu peso no está bajando (${formatNumber(trend, 2)} kg por semana). Restá unas 150 kcal por día.`);
-    if (data.profile.goal === "definicion" && trend < -1) tips.push(`Estás bajando ${formatNumber(-trend, 1)} kg por semana: es rápido y podés perder músculo. Comé un poco más.`);
-  }
+  const weight = weightTip(data, targets, now.getTime());
+  if (weight) tips.push(weight);
 
   return tips;
+}
+
+/** Que dice la balanza. Habla solo si el desvio supera al ruido de un dia a otro. */
+export function weightTip(data: Pick<AppState, "profile" | "meals" | "days">, targets: PersonalTargets | null, now = Date.now()): string | null {
+  const { profile } = data;
+  const slope = steadySlope(data.days, profile.sex, now);
+  const weight = latestWeight(data.days);
+  if (!slope || !weight || profile.conditions.includes("embarazo")) return null;
+  const goal = profile.goal === "definicion" && avoidsDeficit(profile, new Date(now)) ? "mantenimiento" : profile.goal;
+  const signal = weightSignal(slope, weight, goal);
+  const pace = `${formatNumber(Math.abs(slope.perWeek), 1)} kg por semana`;
+  const { complete } = completeDays(data.meals.filter((meal) => meal.day > dayKey(now - 14 * DAY)), dayKey(now), targets?.kcal);
+  const eaten = complete.length >= 5 ? complete.reduce((sum, item) => sum + item.kcal, 0) / complete.length : null;
+  const over = eaten !== null && targets ? Math.round((eaten - targets.kcal) / 10) * 10 : 0;
+  // Con el gasto ya medido, el objetivo de calorias se corrigio solo: no hay que sumar ni restar aparte.
+  const fix = (more: boolean) =>
+    targets && (more ? over < -100 : over > 100)
+      ? `Venís comiendo unas ${formatNumber(Math.abs(over), 0)} kcal ${more ? "menos" : "más"} que tu objetivo.`
+      : targets?.learned
+        ? `Tu objetivo ya está ajustado a lo que gastás: ${formatNumber(targets.kcal, 0)} kcal.`
+        : `${more ? "Sumá" : "Restá"} unas 150 kcal por día.`;
+
+  if (signal === "quieto") return goal === "volumen" ? `Tu peso no está subiendo y buscás ganar músculo. ${fix(true)}` : `Tu peso no está bajando y buscás bajar grasa. ${fix(false)}`;
+  if (signal === "baja-rapido") return `Estás bajando ${pace}: es rápido para tu peso y podés perder músculo. ${fix(true)}`;
+  if (signal === "sube-rapido") return `Estás subiendo ${pace}: es rápido y buena parte puede ser grasa. ${fix(false)}`;
+  if (signal === "se-mueve") return `Tu peso ${slope.perWeek > 0 ? "sube" : "baja"} ${pace} y tu objetivo es mantenerlo. ${fix(slope.perWeek < 0)}`;
+
+  return null;
 }

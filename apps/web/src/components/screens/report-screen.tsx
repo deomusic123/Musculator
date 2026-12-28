@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/controls";
 import { IconChevronLeft, IconShare } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { useTraining } from "@/lib/store/training-store";
+import { profileFacts } from "@/lib/training/athlete";
 import { formatKg, formatNumber, muscleLabel } from "@/lib/training/metrics";
 
 const goalLabel = { volumen: "Ganar músculo", mantenimiento: "Mantener", definicion: "Bajar grasa", fuerza: "Ganar fuerza" } as const;
@@ -55,6 +56,7 @@ export function ReportScreen() {
   };
 
   const { profile, nutrition } = report;
+  const facts = profileFacts(profile);
   const age = profile.birthYear ? new Date().getFullYear() - profile.birthYear : null;
 
   return (
@@ -105,8 +107,18 @@ export function ReportScreen() {
             <Fact label="Tendencia del peso" value={report.weightTrendPerWeek === null ? "Faltan pesajes" : `${signed(report.weightTrendPerWeek, 2)} kg/semana`} />
           </dl>
           <p className="mt-3 text-subhead">
-            <span className="font-semibold">Lesiones o cuidados:</span> {profile.injuries || "no declaró"}
+            <span className="font-semibold">Lesiones o cuidados:</span> {profile.injuries || (profile.injuryAreas.length ? "ver abajo" : "no declaró")}
           </p>
+          {facts.length > 0 ? (
+            <dl className="mt-4 grid gap-2 text-subhead">
+              {facts.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="inline font-semibold">{label}: </dt>
+                  <dd className="inline">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
         </Block>
 
         <Block title="Constancia">
@@ -126,7 +138,7 @@ export function ReportScreen() {
               rows={report.exercises.slice(0, 20).map((item) => [
                 item.name,
                 item.sessions,
-                item.lastTopSet.weightKg ? `${formatKg(item.lastTopSet.weightKg)} × ${item.lastTopSet.reps}` : `${item.lastTopSet.reps} reps`,
+                item.lastTopSet.weightKg ? `${formatKg(item.lastTopSet.weightKg)}${item.assisted ? " de ayuda" : ""} × ${item.lastTopSet.reps}` : `${item.lastTopSet.reps} reps`,
                 item.lastOneRepMax ? formatNumber(item.lastOneRepMax) : "—",
                 item.changePercent === null ? "—" : `${signed(item.changePercent)}%`,
               ])}
@@ -138,9 +150,9 @@ export function ReportScreen() {
           {report.muscles.length === 0 ? <Empty>Sin series registradas.</Empty> : <Table head={["Músculo", "Por semana", "Última semana"]} rows={report.muscles.map((item) => [muscleLabel[item.muscle], formatNumber(item.setsPerWeek), formatNumber(item.lastWeek)])} />}
         </Block>
 
-        <Block title="Alimentación" note="Promedio de los días con comidas cargadas. Las cargadas por foto son estimaciones.">
+        <Block title="Alimentación" note="Promedio de los días cargados completos, sin contar hoy. Las comidas por foto son estimaciones.">
           {nutrition.daysLogged === 0 ? (
-            <Empty>Sin comidas cargadas.</Empty>
+            <Empty>Sin días cargados completos.</Empty>
           ) : (
             <>
               <Table
@@ -152,7 +164,7 @@ export function ReportScreen() {
                   ["Grasas", `${nutrition.fat} g`, nutrition.targets ? `${nutrition.targets.fat} g` : "—"],
                 ]}
               />
-              <p className="mt-2 text-footnote text-label-2">Días cargados: {nutrition.daysLogged}</p>
+              <p className="mt-2 text-footnote text-label-2">Días completos: {nutrition.daysLogged}{nutrition.daysPartial > 0 ? `. A medio cargar, sin contar: ${nutrition.daysPartial}` : ""}{nutrition.targets?.learned ? ". Objetivo calculado con su gasto real" : ""}</p>
             </>
           )}
         </Block>
@@ -185,6 +197,7 @@ function plainReport(report: Dossier) {
     `Objetivo: ${goalLabel[profile.goal]} · ${profile.experience}`,
     `Peso: ${report.weightKg ? `${formatNumber(report.weightKg, 1)} kg` : "sin cargar"}${report.weightTrendPerWeek === null ? "" : ` (${signed(report.weightTrendPerWeek, 2)} kg/semana)`}`,
     `Lesiones: ${profile.injuries || "no declaró"}`,
+    ...profileFacts(profile).map(([label, value]) => `${label}: ${value}`),
     `Entrenos: ${report.sessions} (${formatNumber(report.sessionsPerWeek, 1)} por semana)`,
     "",
     "FUERZA (1RM estimado)",
@@ -193,7 +206,7 @@ function plainReport(report: Dossier) {
     "SERIES POR SEMANA",
     ...report.muscles.map((item) => `- ${muscleLabel[item.muscle]}: ${formatNumber(item.setsPerWeek)}`),
     "",
-    nutrition.daysLogged ? `COMIDA: ${formatNumber(nutrition.kcal ?? 0, 0)} kcal, ${nutrition.protein} g de proteína (promedio de ${nutrition.daysLogged} días cargados)` : "COMIDA: sin datos",
+    nutrition.daysLogged ? `COMIDA: ${formatNumber(nutrition.kcal ?? 0, 0)} kcal, ${nutrition.protein} g de proteína (promedio de ${nutrition.daysLogged} días completos)` : "COMIDA: sin datos",
     report.sleep.average === null ? "SUEÑO: sin datos" : `SUEÑO: ${formatNumber(report.sleep.average, 1)} h de promedio`,
     ...(report.pains.length ? ["MOLESTIAS", ...report.pains.map((item) => `- ${date(item.day)}: ${item.note}`)] : []),
   ];
