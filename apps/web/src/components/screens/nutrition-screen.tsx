@@ -6,14 +6,15 @@ import { ObjectBars } from "@/components/charts/object-bars";
 import { Screen } from "@/components/shell/screen";
 import { useMealSheet } from "@/components/sheets/meal-sheet";
 import { Button, IconButton } from "@/components/ui/button";
+import { CountUp } from "@/components/ui/count-up";
 import { InlineStepper } from "@/components/ui/controls";
 import { IconCamera, IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { ListRow, ListSection, SectionTitle } from "@/components/ui/list";
-import { ObjectImage, Thumb } from "@/components/ui/object";
+import { MealImage, Thumb } from "@/components/ui/object";
 import { useTraining } from "@/lib/store/training-store";
 import { capitalize, formatNumber, formatTime } from "@/lib/training/metrics";
 import { cn } from "@/lib/ui/cn";
-import { foodPicture, glowFor } from "@/lib/ui/objects";
+import { glowFor, mealPictures } from "@/lib/ui/objects";
 
 const shift = (day: string, amount: number) => {
   const date = new Date(`${day}T12:00:00`);
@@ -47,7 +48,8 @@ export function NutritionScreen() {
   const title = isToday ? "Comida de hoy" : current === shift(today, -1) ? "Ayer" : capitalize(new Date(`${current}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric" }).replace(",", ""));
 
   const last = [...meals].sort((left, right) => left.eatenAt.localeCompare(right.eatenAt)).at(-1);
-  const picture = last ? foodPicture(last.name, ...last.items.map((item) => item.name)) : "plato-vacio";
+  const pictures = last ? mealPictures(last) : ["plato-vacio"];
+  const picture = pictures[0]!;
 
   return (
     <Screen
@@ -65,9 +67,9 @@ export function NutritionScreen() {
       }
     >
       <section>
-        <ObjectImage name={picture} className="mx-auto -mt-2 mb-3 h-[min(27dvh,230px)] w-full" />
+        <MealImage names={pictures} className="-mt-2 mb-3 h-[min(27dvh,230px)]" />
         <p className="big-number -ml-1 text-[84px]">
-          {formatNumber(totals.kcal, 0)}
+          <CountUp value={totals.kcal} format={(value) => formatNumber(value, 0)} />
           <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">kcal</span>
         </p>
         {targets && left !== null ? (
@@ -106,7 +108,7 @@ export function NutritionScreen() {
                 key={meal.id}
                 chevron={false}
                 onClick={() => sheet.openMeal(meal)}
-                leading={<Thumb name={foodPicture(meal.name, ...meal.items.map((item) => item.name))} />}
+                leading={<Thumb name={mealPictures(meal)[0]!} />}
                 title={meal.name}
                 subtitle={`${isToday ? `${formatTime(meal.eatenAt)}, ` : ""}${formatNumber(total.protein, 0)} g de proteína`}
                 value={
@@ -161,7 +163,7 @@ function Macro({ label, value, target, main }: { label: string; value: number; t
       <p className="text-footnote font-medium opacity-75">{label}</p>
       <p className="text-title3 font-semibold tracking-[-0.035em] tabular-nums">{formatNumber(value, 0)} g</p>
       <span className={cn("mt-1.5 block h-1 overflow-hidden rounded-full", main ? "bg-black/15" : "bg-fill-3")}>
-        <span className="block h-full rounded-full bg-current" style={{ width: `${target ? Math.min(value / target, 1) * 100 : 0}%` }} />
+        <span className="block h-full rounded-full bg-current transition-[width] duration-500" style={{ width: `${target ? Math.min(value / target, 1) * 100 : 0}%` }} />
       </span>
       <p className="mt-1 text-caption1 opacity-70">{target ? `de ${formatNumber(target, 0)} g` : "sin objetivo"}</p>
     </div>

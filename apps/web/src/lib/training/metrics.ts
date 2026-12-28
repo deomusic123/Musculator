@@ -141,7 +141,7 @@ export function formatRelativeDay(value: string) {
 }
 
 export function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(value).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 export function capitalize(value: string) {

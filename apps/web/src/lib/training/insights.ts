@@ -53,7 +53,7 @@ export function dailyTips(data: AppState, today: string, readiness: Readiness, t
     const low = weeklyMuscles(data.workouts, now.getTime())
       .filter((item) => item.sets < 6 && ["pectoral", "dorsal", "cuadriceps", "femoral"].includes(item.muscle))
       .slice(0, 2);
-    if (low.length) tips.push(`En 7 días hiciste pocas series de ${low.map((item) => `${item.label.toLowerCase()} (${formatNumber(item.sets)})`).join(" y ")}. La referencia es de 10 a 20.`);
+    if (low.length) tips.push(`Te falta ${low.map((item) => `${item.label.toLowerCase()} (${item.sets === 0 ? "ninguna serie" : formatNumber(item.sets) + (item.sets === 1 ? " serie" : " series")})`).join(" y ")} en los últimos 7 días. Lo habitual son 10 a 20.`);
   }
 
   if (targets && now.getHours() >= 17) {

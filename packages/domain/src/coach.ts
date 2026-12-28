@@ -130,7 +130,7 @@ export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profil
   const [low, high] = repRange(slug, goal);
 
   if (!last) {
-    return { sets: [], action: "primera", last, reason: `Primera vez: elegí un peso con el que llegues a ${low}-${high} repeticiones y te sobren 2.` };
+    return { sets: [], action: "primera", last, reason: `Primera vez: elegí un peso con el que hagas entre ${low} y ${high} repeticiones y te sobren 2.` };
   }
 
   if (isTimed(slug)) {

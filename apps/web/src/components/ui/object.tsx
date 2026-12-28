@@ -5,7 +5,24 @@ import { cn } from "@/lib/ui/cn";
 
 /** Objeto grande de una cabecera. */
 export function ObjectImage({ name, className }: { name: string; className?: string | undefined }) {
-  return <img src={`/gear/${name}.webp`} alt="" draggable={false} className={cn("object-contain drop-shadow-[0_16px_14px_rgba(0,0,0,0.6)] select-none", className)} />;
+  return <img key={name} src={`/gear/${name}.webp`} alt="" draggable={false} className={cn("object-in object-contain drop-shadow-[0_16px_14px_rgba(0,0,0,0.6)] select-none", className)} />;
+}
+
+/** Hasta tres alimentos juntos, como servidos en la mesa. El primero es el principal y va adelante. */
+const table = [
+  ["inset-0 h-full w-full"],
+  ["left-0 bottom-0 z-10 h-[88%] w-[62%]", "right-0 top-0 h-[74%] w-[52%]"],
+  ["left-[17%] bottom-0 z-10 h-[76%] w-[66%]", "left-0 top-0 h-[62%] w-[44%]", "right-0 top-[4%] h-[62%] w-[44%]"],
+];
+
+export function MealImage({ names, className }: { names: string[]; className?: string | undefined }) {
+  return (
+    <div aria-hidden className={cn("relative mx-auto max-w-[400px]", className)}>
+      {names.map((name, index) => (
+        <ObjectImage key={name} name={name} className={cn("absolute", table[names.length - 1]?.[index])} />
+      ))}
+    </div>
+  );
 }
 
 /** Miniatura del objeto para filas de lista. */
@@ -43,7 +60,7 @@ export function PlateStack({ kg, className }: { kg: number; className?: string |
       {plates.map((plate, index) => {
         const center = at + thickness[plate]! / 2;
         at += thickness[plate]! + 0.02;
-        return <img key={`${plate}-${index}`} src={`/gear/${file(plate)}.webp`} alt="" className="absolute w-[92%] max-w-none" style={place(center)} />;
+        return <img key={`${plate}-${index}`} src={`/gear/${file(plate)}.webp`} alt="" className="plate-in absolute w-[92%] max-w-none" style={{ ...place(center), animationDelay: `${index * 55}ms` }} />;
       })}
       <img src="/gear/disco-punta.webp" alt="" className="absolute w-[92%] max-w-none" style={place(total)} />
     </div>

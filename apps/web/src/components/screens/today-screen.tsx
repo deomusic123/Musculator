@@ -8,6 +8,7 @@ import { ProgressRing } from "@/components/charts/rings";
 import { Screen } from "@/components/shell/screen";
 import { DayRows, StartWorkoutButton } from "@/components/sheets/start-workout";
 import { ButtonLink } from "@/components/ui/button";
+import { CountUp } from "@/components/ui/count-up";
 import { IconChevronRight, IconPlus } from "@/components/ui/icons";
 import { Card, ListRow, ListSection, SectionTitle } from "@/components/ui/list";
 import { bigTitle, ObjectImage, Thumb } from "@/components/ui/object";
@@ -77,6 +78,7 @@ export function TodayScreen() {
           label="Proteína"
           value={proteinLeft === null ? `${Math.round(eaten.protein)} g` : proteinLeft > 0 ? `${proteinLeft} g` : "Lista"}
           note={proteinLeft === null ? "comiste hoy" : proteinLeft > 0 ? "te faltan" : `${Math.round(eaten.protein)} g hoy`}
+          progress={targets ? eaten.protein / targets.protein : undefined}
         />
         <Tile
           onClick={() => saveDay({ waterMl: Math.min(15000, day.waterMl + 250) })}
@@ -84,7 +86,8 @@ export function TodayScreen() {
           object="botella"
           color="#1c4b9a"
           label="Agua"
-          value={`${formatNumber(day.waterMl / 1000, 2)} L`}
+          value={<CountUp value={day.waterMl / 1000} format={(value) => `${formatNumber(value, 2)} L`} />}
+          progress={targets ? day.waterMl / targets.waterMl : undefined}
           note={
             <span className="flex items-center gap-1">
               <IconPlus size={13} strokeWidth={2.8} />
@@ -92,7 +95,7 @@ export function TodayScreen() {
             </span>
           }
         />
-        <Tile href="/progress" object="discos" color="#1c4b9a" label="Semana" value={`${trainedDays} de ${data.profile.daysPerWeek}`} note="entrenos" />
+        <Tile href="/progress" object="discos" color="#1c4b9a" label="Semana" value={`${trainedDays} de ${data.profile.daysPerWeek}`} note="entrenos" progress={trainedDays / data.profile.daysPerWeek} />
         <Tile
           onClick={() => setReadinessOpen(true)}
           object="cama"
@@ -100,6 +103,7 @@ export function TodayScreen() {
           label="Preparación"
           value={readiness.score === null ? "—" : `${readiness.score}`}
           note={readiness.score === null ? "cargá tu sueño" : copy.short.toLowerCase()}
+          progress={readiness.score === null ? undefined : readiness.score / 100}
         />
       </div>
 
@@ -162,17 +166,22 @@ export function TodayScreen() {
   );
 }
 
-function Tile({ label, value, note, object, color, aria, onClick, href }: { label: string; value: string; note: ReactNode; object: string; color: string; aria?: string; onClick?: () => void; href?: string }) {
+function Tile({ label, value, note, object, color, aria, progress, onClick, href }: { label: string; value: ReactNode; progress?: number | undefined; note: ReactNode; object: string; color: string; aria?: string; onClick?: () => void; href?: string }) {
   return (
-    <Card {...(onClick ? { onClick } : {})} {...(href ? { href } : {})} className="relative h-[116px] overflow-hidden !rounded-[24px]">
+    <Card {...(onClick ? { onClick } : {})} {...(href ? { href } : {})} className="relative h-[124px] overflow-hidden !rounded-[24px]">
       <span aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(90% 80% at 85% 95%, ${color}99, transparent 100%)` }} />
       <ObjectImage name={object} className="absolute -right-3 -bottom-2 h-[78px] w-[80px]" />
-      <span className="relative block">
+      <span className="absolute inset-x-4 top-3.5 block">
         {aria ? <span className="sr-only">{aria}</span> : null}
         <span className="block text-[14px] font-[560] text-[#dfe4e9]">{label}</span>
         <span className="big-number mt-1.5 block text-[28px] !leading-[1.05] !tracking-[-0.04em]">{value}</span>
         <span className="mt-0.5 block text-[14px] text-label-2">{note}</span>
       </span>
+      {progress === undefined ? null : (
+        <span aria-hidden className="absolute bottom-3.5 left-4 h-1 w-[76px] overflow-hidden rounded-full bg-fill-2">
+          <span className={cn("block h-full rounded-full transition-[width] duration-500", progress >= 1 ? "bg-done" : "bg-white")} style={{ width: `${Math.min(Math.max(progress, 0), 1) * 100}%` }} />
+        </span>
+      )}
     </Card>
   );
 }

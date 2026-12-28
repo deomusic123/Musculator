@@ -102,7 +102,7 @@ export function ListRow({
         <span className="min-w-0 flex-1">
           <span
             className={cn(
-              "block truncate text-callout font-[560] tracking-[-0.015em]",
+              "line-clamp-2 text-callout leading-[20px] font-[560] tracking-[-0.015em]",
               destructive ? "text-ios-red" : "text-label",
               disabled && "text-label-3",
             )}

@@ -2,13 +2,14 @@
 
 import type { Meal, MealItem } from "@musculator/contracts";
 import { mealTotals } from "@musculator/domain";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfidenceBadge, type Confidence } from "@/components/ui/confidence";
+import { CountUp } from "@/components/ui/count-up";
 import { FieldRow, SearchField } from "@/components/ui/controls";
 import { IconPlus, IconTrash } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
-import { ObjectImage, Thumb } from "@/components/ui/object";
+import { MealImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
 import { Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
@@ -16,7 +17,7 @@ import type { PlateResult } from "@/lib/server/ai/meal";
 import { newId, useTraining } from "@/lib/store/training-store";
 import { formatNumber } from "@/lib/training/metrics";
 import { cn } from "@/lib/ui/cn";
-import { foodPicture } from "@/lib/ui/objects";
+import { foodPicture, mealPictures } from "@/lib/ui/objects";
 import { photoToBase64, postJson } from "@/lib/ui/photo";
 
 type DraftItem = MealItem & { gramsMin?: number; gramsMax?: number; confidence?: Confidence };
@@ -173,10 +174,10 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
               // eslint-disable-next-line @next/next/no-img-element
               <img src={draft.photo.preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
             ) : (
-              <ObjectImage name={foodPicture(name, ...items.map((item) => item.name))} className="mx-auto mb-4 h-[190px] w-full" />
+              <MealImage names={items.length > 0 ? mealPictures({ name, items }) : ["plato-vacio"]} className="mb-4 h-[190px]" />
             )}
             <p className="big-number -ml-1 text-[76px]">
-              {formatNumber(totals.kcal, 0)}
+              <CountUp value={totals.kcal} format={(value) => formatNumber(value, 0)} />
               <span className="ml-2 text-[24px] font-[560] tracking-[-0.03em] text-label-2">kcal</span>
             </p>
             {range && range.high > range.low ? (
@@ -306,6 +307,7 @@ interface FoodRow {
 
 function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (item: DraftItem) => void }) {
   const toast = useToast();
+  const { data } = useTraining();
   const [query, setQuery] = useState("");
   const [foods, setFoods] = useState<FoodRow[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "offline">("loading");
@@ -332,6 +334,26 @@ function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
     };
   }, [open, query]);
 
+  // Lo que mas se repite en el ultimo mes, con los gramos de la ultima vez.
+  const usual = useMemo(() => {
+    if (!open) return [];
+    const counted = new Map<string, { item: MealItem; times: number }>();
+    for (const meal of [...data.meals].sort((left, right) => right.eatenAt.localeCompare(left.eatenAt)).slice(0, 120)) {
+      for (const item of meal.items) {
+        const known = counted.get(item.name);
+        if (known) known.times += 1;
+        else counted.set(item.name, { item, times: 1 });
+      }
+    }
+    return [...counted.values()].filter(({ times }) => times > 1).sort((left, right) => right.times - left.times).slice(0, 5).map(({ item }) => item);
+  }, [data.meals, open]);
+
+  const pickUsual = (item: MealItem) => {
+    onPick({ ...item });
+    toast(`${item.name}: ${Math.round(item.grams)} g`);
+    onClose();
+  };
+
   const pick = (food: FoodRow) => {
     onPick(withGrams({ name: food.name, grams: 100, kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber, foodId: food.id, origin: "usda" }, food.portion));
     toast(`${food.name}: ${food.portion} g`);
@@ -356,7 +378,14 @@ function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
         />
       ) : (
         <div className="grid gap-6">
-          <ListSection footer={state === "offline" ? "Sin conexión: cargá el alimento a mano." : "Valores por 100 g de la tabla oficial USDA. Buscando en inglés aparecen más de 7.000."}>
+          {!query && usual.length > 0 ? (
+            <ListSection header="Lo de siempre">
+              {usual.map((item) => (
+                <ListRow key={item.name} leading={<Thumb name={foodPicture(item.name)} />} title={item.name} subtitle={`${formatNumber(item.grams, 0)} g, ${formatNumber(item.kcal, 0)} kcal`} chevron={false} onClick={() => pickUsual(item)} />
+              ))}
+            </ListSection>
+          ) : null}
+          <ListSection header={!query && usual.length > 0 ? "Todos" : undefined} footer={state === "offline" ? "Sin conexión: cargá el alimento a mano." : "Valores por 100 g de la tabla oficial USDA. Buscando en inglés aparecen más de 7.000."}>
             <ListRow title="Cargar a mano desde una etiqueta" onClick={() => setCustom(true)} />
             {state === "offline" ? null : foods.map((food) => <ListRow key={food.id} leading={<Thumb name={foodPicture(food.name)} />} title={food.name} subtitle={`${formatNumber(food.kcal, 0)} kcal, ${formatNumber(food.protein)} g de proteína`} chevron={false} onClick={() => pick(food)} />)}
           </ListSection>

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExercisePickerSheet } from "@/components/sheets/exercise-picker";
 import { SetEditor } from "@/components/training/set-editor";
 import { Button, IconButton } from "@/components/ui/button";
+import { CountUp } from "@/components/ui/count-up";
 import { IconCheck, IconChevronDown, IconPlus } from "@/components/ui/icons";
 import { Card, ListRow, ListSection } from "@/components/ui/list";
 import { bigTitle, Glow, ObjectImage, plateColor, PlateStack, Thumb } from "@/components/ui/object";
@@ -225,7 +226,10 @@ export function LiveScreen() {
                   </button>
                 </div>
               </div>
-              <p className="mt-2 truncate text-body font-[560] tracking-[-0.012em]">
+              <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-fill-3">
+                <span className="block h-full rounded-full bg-white transition-[width] duration-500 ease-linear" style={{ width: `${Math.min((live.restEndsAt - now) / (live.restDuration * 1000), 1) * 100}%` }} />
+              </span>
+              <p className="mt-2.5 truncate text-body font-[560] tracking-[-0.012em]">
                 {allDone ? "Terminaste todas las series." : `Sigue: ${nextText}.`} {allDone ? null : <span className="font-normal text-label-2">Serie {setIndex + 1} de {entry.sets.length}</span>}
               </p>
             </>
@@ -233,16 +237,16 @@ export function LiveScreen() {
             <>
               <p className="text-callout text-label-2">{allDone && !valid ? "Terminaste todas las series" : `Serie ${setIndex + 1} de ${entry.sets.length}${done ? ", hecha" : ""}`}</p>
               <p className="big-number mt-1.5 -ml-1 text-[84px]">
-                {set.durationMinutes ? formatNumber(set.durationMinutes) : noWeight ? (bodyweight ? (set.reps ?? 0) : "—") : formatKg(kg)}
-                <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">{set.durationMinutes ? "min" : noWeight && bodyweight ? "repeticiones" : "kg"}</span>
+                {set.durationMinutes ? formatNumber(set.durationMinutes) : noWeight ? (set.reps ?? 0) : <CountUp key={entry.slug} value={kg} format={(value) => formatKg(value === kg ? kg : Math.round(value))} />}
+                <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">{set.durationMinutes ? "min" : noWeight ? "repeticiones" : "kg"}</span>
               </p>
               <p className="mt-2 text-body font-[560] tracking-[-0.012em]">
-                {set.durationMinutes || (noWeight && bodyweight) ? (last ? "" : "Primera vez.") : noWeight ? `Elegí el peso para ${set.reps ?? 0} repeticiones.` : `${set.reps ?? 0} repeticiones.`} {compare ? <span className="font-normal text-label-2">{compare}</span> : null}
+                {set.durationMinutes || (noWeight && bodyweight) ? (last ? "" : "Primera vez.") : noWeight ? "Falta elegir el peso." : `${set.reps ?? 0} repeticiones.`} {compare ? <span className="font-normal text-label-2">{compare}</span> : null}
               </p>
             </>
           )}
 
-          <div className="relative my-3 h-[min(31dvh,270px)]">
+          <div className="relative my-3 h-[min(30dvh,264px)]">
             {withPlates ? (
               <>
                 <div className="absolute top-1/2 left-0 z-10 -translate-y-1/2">
@@ -279,10 +283,10 @@ export function LiveScreen() {
                     aria-label={`Serie ${index + 1}${complete ? ", hecha" : ""}`}
                     aria-pressed={active}
                     onClick={() => setFocus({ entry: entryIndex, set: index })}
-                    className={cn("pressable grid h-[64px] w-full place-content-center rounded-[18px] text-center", active ? "white-tile" : complete ? "done-tile" : "bg-grouped-2 shadow-card")}
+                    className={cn("pressable grid h-[64px] w-full place-content-center rounded-[18px] text-center", active ? "white-tile" : complete ? "done-tile done-pop" : "bg-grouped-2 shadow-card")}
                   >
-                    <span className="block text-[18px] font-semibold tracking-[-0.03em] tabular-nums">{item.durationMinutes ? `${formatNumber(item.durationMinutes)} min` : item.weightKg ? formatKg(item.weightKg) : bodyweight ? (item.reps ?? 0) : "—"}</span>
-                    <span className="block text-footnote opacity-75">{complete ? "hecha" : item.durationMinutes || (bodyweight && !item.weightKg) ? `serie ${index + 1}` : `${item.reps ?? 0} reps`}</span>
+                    <span className="block text-[18px] font-semibold tracking-[-0.03em] tabular-nums">{item.durationMinutes ? `${formatNumber(item.durationMinutes)} min` : item.weightKg ? formatKg(item.weightKg) : (item.reps ?? 0)}</span>
+                    <span className="block text-footnote opacity-75">{complete ? "hecha" : item.durationMinutes ? `serie ${index + 1}` : !item.weightKg ? "reps" : `${item.reps ?? 0} reps`}</span>
                   </button>
                 </li>
               );
@@ -295,7 +299,7 @@ export function LiveScreen() {
           </ul>
 
           <div className="mt-2.5">
-            <SetEditor key={`${entryIndex}-${setIndex}`} entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
+            <SetEditor key={`${entryIndex}-${setIndex}`} entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} firstWeight={equipment === "Barra" ? BAR_KG : undefined} />
           </div>
         </section>
 

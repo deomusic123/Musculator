@@ -7,7 +7,9 @@ import { useState } from "react";
 import { useMachinePhoto } from "@/components/sheets/machine-sheet";
 import { useMealSheet } from "@/components/sheets/meal-sheet";
 import { IconCamera, IconPlay } from "@/components/ui/icons";
-import { ActionSheet } from "@/components/ui/sheet";
+import { Card } from "@/components/ui/list";
+import { ObjectImage } from "@/components/ui/object";
+import { Sheet } from "@/components/ui/sheet";
 import { useNow, useTraining } from "@/lib/store/training-store";
 import { formatDuration } from "@/lib/training/metrics";
 import { cn } from "@/lib/ui/cn";
@@ -78,15 +80,33 @@ export function TabBar() {
         </div>
       </div>
 
-      <ActionSheet
-        open={cameraOpen}
-        onOpenChange={setCameraOpen}
-        title="¿A qué le sacás la foto?"
-        actions={[
-          { label: "A mi comida", onSelect: meal.openPhoto },
-          { label: "A una máquina", onSelect: machine.open },
-        ]}
-      />
+      <Sheet open={cameraOpen} onOpenChange={setCameraOpen} title="¿A qué le sacás la foto?">
+        <div className="grid grid-cols-2 gap-2.5 pt-1 pb-2">
+          {(
+            [
+              { label: "Mi comida", note: "Calorías y proteína", object: "plato", color: "#7a4520", open: meal.openPhoto },
+              { label: "Una máquina", note: "Qué es y cómo se usa", object: "pressmaq", color: "#1d6a4a", open: machine.open },
+            ] as const
+          ).map((item) => (
+            <Card
+              key={item.label}
+              onClick={() => {
+                // Primero la camara: iOS solo la abre dentro del mismo toque.
+                item.open();
+                setCameraOpen(false);
+              }}
+              className="relative h-[230px] overflow-hidden"
+            >
+              <span aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(90% 70% at 50% 85%, ${item.color}aa, transparent 100%)` }} />
+              <ObjectImage name={item.object} className="absolute inset-x-3 bottom-4 h-[132px] w-[calc(100%-24px)]" />
+              <span className="absolute inset-x-4 top-4">
+                <span className="block text-headline font-semibold tracking-[-0.025em]">{item.label}</span>
+                <span className="mt-0.5 block text-[14px] leading-[18px] text-label-2">{item.note}</span>
+              </span>
+            </Card>
+          ))}
+        </div>
+      </Sheet>
       {meal.element}
       {machine.element}
     </>

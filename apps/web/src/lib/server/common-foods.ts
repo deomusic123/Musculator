@@ -18,4 +18,11 @@ export const commonFoods: [number, string, number][] = [
   [170567, "Almendras", 25], [170187, "Nueces", 25], [172430, "Maní crudo", 25], [173806, "Maní tostado", 25],
   [169655, "Azúcar", 8], [169640, "Miel", 15], [169641, "Mermelada", 20], [167976, "Chocolate semiamargo", 25], [167587, "Chocolate con leche", 25],
   [170317, "Pizza de muzzarella", 200], [174852, "Gaseosa cola", 350], [171890, "Café negro", 200], [168746, "Cerveza", 350], [173190, "Vino tinto", 150],
+  [167660, "Empanada de carne", 90], [170693, "Hamburguesa con pan", 110], [170690, "Hamburguesa con queso y pan", 120], [172185, "Omelette", 120], [175009, "Panqueques", 80],
+  [168613, "Asado de tira", 180], [167852, "Bondiola de cerdo magra al horno", 150], [171496, "Pechuga de pavo al horno", 150], [173718, "Trucha cocida", 150],
+  [173418, "Queso crema", 30], [170851, "Ricota entera", 60], [173414, "Queso cheddar", 30],
+  [169118, "Pera", 170], [169914, "Nectarina", 140], [171697, "Damasco", 70], [171719, "Cerezas", 100], [169134, "Granada", 100], [167746, "Limón", 60], [168155, "Lima", 60],
+  [168409, "Pepino con cáscara", 100], [169251, "Champiñones crudos", 80], [169387, "Rúcula", 30], [170401, "Acelga cocida", 120], [170394, "Zanahoria cocida", 100], [169700, "Cuscús cocido", 150],
+  [173461, "Dulce de leche", 20], [174987, "Medialuna o croissant de manteca", 45], [167575, "Helado de vainilla", 100], [172697, "Torta de chocolate", 80], [167542, "Barrita de cereal", 25], [171646, "Granola casera", 40],
+  [169098, "Jugo de naranja exprimido", 200], [173227, "Té negro", 200], [171917, "Té verde", 200],
 ];

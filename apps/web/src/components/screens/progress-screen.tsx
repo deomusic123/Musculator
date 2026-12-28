@@ -174,7 +174,15 @@ export function ProgressScreen() {
               Músculos con {WEEKLY_SETS.min} series o más. {least ? <span className="font-normal text-label-2">El que menos: {least.label.toLowerCase()}.</span> : null}
             </p>
           </section>
-          <ListSection footer={`Referencia general: ${WEEKLY_SETS.min} a ${WEEKLY_SETS.max} por semana (zona marcada). El músculo secundario suma media serie.`}>
+          {recovery.length > 0 ? (
+            <section className="grid gap-2.5">
+              <SectionTitle>Recuperación estimada</SectionTitle>
+              <Card>
+                <AnatomyMap muscles={recovery} />
+              </Card>
+            </section>
+          ) : null}
+          <ListSection header="Series por músculo" footer={`Referencia general: ${WEEKLY_SETS.min} a ${WEEKLY_SETS.max} por semana (zona marcada). El músculo secundario suma media serie.`}>
             {muscles.map((item) => (
               <div key={item.muscle} className="group-row flex">
                 <div className="row-body ml-4 flex min-h-[52px] flex-1 items-center gap-3 pr-4">
@@ -188,14 +196,6 @@ export function ProgressScreen() {
               </div>
             ))}
           </ListSection>
-          {recovery.length > 0 ? (
-            <section className="grid gap-2.5">
-              <SectionTitle>Recuperación estimada</SectionTitle>
-              <Card>
-                <AnatomyMap muscles={recovery} />
-              </Card>
-            </section>
-          ) : null}
           <section className="grid gap-2.5">
             <SectionTitle action={<span className="text-subhead text-label-2">30 días</span>}>Equilibrio</SectionTitle>
             <Card className="grid gap-3">

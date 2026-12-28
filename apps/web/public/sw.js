@@ -4,7 +4,7 @@
  * - Page navigations: network-first, falling back to the cached page, then to the cached home.
  * - API calls are never cached: training data must always be fresh.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const STATIC_CACHE = `musculator-static-${VERSION}`;
 const PAGE_CACHE = `musculator-pages-${VERSION}`;
 const APP_SHELL = ["/", "/train", "/coach", "/progress", "/nutrition", "/live", "/report", "/manifest.webmanifest", "/icons/icon.svg"];
@@ -27,12 +27,39 @@ async function precache() {
     for (const asset of (await body.text()).match(/\/_next\/static\/[^"'\\\s<>]+/g) ?? []) assets.add(asset);
   }
 
-  // Todos los objetos, para que sin señal no falte ninguna imagen (1,8 MB, una sola vez).
-  const gear = await fetch("/gear/lista.json", { cache: "no-store" }).then((response) => response.json()).catch(() => []);
-  for (const asset of [...assets, ...gear]) {
+  for (const asset of assets) {
     if (!(await files.match(asset))) await files.add(asset).catch(() => undefined);
   }
 }
+
+/*
+ * Todos los objetos, para que sin señal no falte ninguna imagen (unos 5 MB, una sola vez).
+ * Va aparte de la instalación: la app ya funciona sin señal mientras bajan, y si se corta
+ * sigue desde donde quedó la próxima vez que se abre.
+ */
+let saving = null;
+
+async function saveGear() {
+  const files = await caches.open(STATIC_CACHE);
+  const gear = await fetch("/gear/lista.json", { cache: "no-store" }).then((response) => response.json());
+  const saved = new Set((await files.keys()).map((request) => new URL(request.url).pathname));
+  const missing = gear.filter((path) => !saved.has(path));
+
+  const next = async () => {
+    for (let path = missing.shift(); path; path = missing.shift()) await files.add(path);
+  };
+  await Promise.all([next(), next(), next()]);
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data !== "save-gear") return;
+  saving ??= saveGear()
+    .catch(() => undefined)
+    .finally(() => {
+      saving = null;
+    });
+  event.waitUntil(saving);
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

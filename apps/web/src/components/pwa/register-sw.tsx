@@ -14,7 +14,12 @@ export function RegisterServiceWorker() {
       return;
     }
 
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    // Con la app ya lista, baja las imágenes que falten para usarla sin señal.
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => navigator.serviceWorker.ready)
+      .then((registration) => registration.active?.postMessage("save-gear"))
+      .catch(() => undefined);
   }, []);
 
   return null;

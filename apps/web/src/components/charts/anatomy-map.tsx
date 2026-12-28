@@ -2,19 +2,15 @@
 
 import type { MuscleLoadSummary } from "@musculator/contracts";
 import { AnimatePresence, motion } from "framer-motion";
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { MeterBar } from "@/components/charts/body-charts";
 import { formatNumber, formatVolume, muscleLabel, muscleToneCopy } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
 
 /*
- * Anatomical muscle map, front and back.
- *
- * Every shape is drawn for the left half of a 200×432 figure and mirrored, so
- * both sides are always symmetric. Muscles the domain tracks carry a `slug`
- * and light up with their load; the rest (forearms, obliques' neighbours,
- * tibialis…) stay neutral so the body still reads as a complete figure.
- * Thin separators in the card colour carve the muscles apart.
+ * Mapa muscular, frente y espalda. Cada forma esta dibujada para la mitad
+ * izquierda de una figura de 200×436 y se espeja. El volumen lo pone una imagen
+ * en relieve hecha a partir de estas mismas formas: si cambian, hay que rehacerla.
  */
 
 type Slug = MuscleLoadSummary["muscle"];
@@ -25,21 +21,12 @@ interface MuscleShape {
   d: string;
 }
 
-const SILHOUETTE =
-  "M100 6C88 6 80 14 80 28C80 40 83 50 88 56C90 58 91 62 91 66L91 70C84 74 72 76 60 78C47 80 39 90 37 104" +
-  "C35 118 34 134 33 150C32 162 29 174 27 188C24 206 22 224 22 240C21 248 18 256 18 266C18 276 22 282 26 280" +
-  "C30 278 31 270 31 262C32 254 33 248 35 242C38 224 43 204 46 188C48 176 50 164 51 150C52 140 53 130 55 122" +
-  "C57 140 60 160 64 178C66 186 67 192 66 198C64 206 62 214 62 224C60 244 60 272 63 300C64 310 65 318 65 326" +
-  "C64 340 61 354 63 370C65 386 68 398 70 408C68 414 66 420 70 424C76 427 86 427 88 423C89 418 88 412 87 406" +
-  "C87 390 90 370 90 350C90 336 89 326 90 318C92 296 95 270 97 250C98 244 99 240 100 238Z";
-
 const FRONT: MuscleShape[] = [
   { id: "neck", d: "M92 60C93 66 95 72 97 78L99 78L99 62Z" },
   { id: "trap-front", slug: "trapecio", d: "M91 68C85 72 74 76 63 78C68 80 74 80 80 79C86 78 90 76 92 74Z" },
   { id: "delt-lateral", slug: "deltoides-lateral", d: "M58 79C47 81 40 90 38 104C38 108 40 112 44 114C44 104 48 92 56 84Z" },
   { id: "delt-anterior", slug: "deltoides-anterior", d: "M62 80C54 84 49 92 46 104C45 110 45 114 47 116C51 112 54 104 58 96C61 90 65 85 68 82Z" },
   { id: "pec", slug: "pectoral", d: "M99 82L72 81C64 86 58 96 56 108C56 116 60 124 66 128C74 132 86 133 99 130Z" },
-  { id: "serratus", d: "M58 118C57 126 58 134 60 140L66 136C64 130 63 124 63 118Z" },
   { id: "triceps-front", slug: "triceps", d: "M38 110C35 124 34 140 34 154C35 158 37 160 38 158C38 142 40 126 44 114Z" },
   { id: "biceps", slug: "biceps", d: "M47 116C41 124 38 140 39 156C41 166 46 168 49 162C51 148 51 132 50 118Z" },
   { id: "forearm-outer", slug: "antebrazo", d: "M33 164C29 178 25 198 24 218C25 228 27 234 30 234C30 214 33 194 39 172Z" },
@@ -86,122 +73,84 @@ const toneColor = {
   low: "var(--green)",
 } as const;
 
-function intensityOf(muscle: MuscleLoadSummary) {
-  return Math.min(Math.max(muscle.fatigueIndex / 80, 0.3), 1);
-}
+/** Mas claros que los de la leyenda: el relieve los oscurece al multiplicar. */
+const mapColor = { high: "#ff7466", moderate: "#ffc04d", low: "#3fdc94" } as const;
 
 interface FigureProps {
   shapes: MuscleShape[];
   label: string;
+  side: "frente" | "espalda";
   bySlug: Map<Slug, MuscleLoadSummary>;
   selected: Slug | null;
   onSelect: (slug: Slug) => void;
 }
 
-function Figure({ shapes, label, bySlug, selected, onSelect }: FigureProps) {
-  const uid = useId().replace(/:/g, "");
-  const glowId = `glow-${uid}`;
-  const skinId = `skin-${uid}`;
-
+function Figure({ shapes, label, side, bySlug, selected, onSelect }: FigureProps) {
   const halves = (render: (shape: MuscleShape, mirrored: boolean) => React.ReactNode) => (
     <>
       <g>{shapes.map((shape) => render(shape, false))}</g>
       <g transform={MIRROR}>{shapes.map((shape) => render(shape, true))}</g>
     </>
   );
+  const relief = `url(/gear/cuerpo-${side}.webp)`;
 
   return (
     <figure className="flex min-w-0 flex-col items-center gap-2">
-      <svg viewBox="0 0 200 436" className="h-auto w-full max-w-[190px] overflow-visible" role="group" aria-label={`Mapa muscular, vista ${label.toLowerCase()}`}>
-        <defs>
-          <filter id={glowId} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="6" />
-          </filter>
-          <linearGradient id={skinId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--fill-3)" />
-            <stop offset="100%" stopColor="var(--fill-4)" />
-          </linearGradient>
-        </defs>
-
-        {/* Floor shadow */}
-        <ellipse cx="100" cy="428" rx="46" ry="5" fill="var(--fill-3)" />
-
-        {/* Skin */}
-        <path d={SILHOUETTE} fill={`url(#${skinId})`} />
-        <path d={SILHOUETTE} fill={`url(#${skinId})`} transform={MIRROR} />
-
-        {/* Heat halo behind loaded muscles */}
-        <g filter={`url(#${glowId})`} opacity={0.75} aria-hidden>
+      {/* Color abajo y relieve encima multiplicando: el musculo conserva su volumen con cualquier color. */}
+      <div className="relative isolate aspect-[200/436] w-full max-w-[190px] drop-shadow-[0_14px_14px_rgba(0,0,0,0.5)]">
+        <svg
+          viewBox="0 0 200 436"
+          className="absolute inset-0 h-full w-full"
+          style={{ maskImage: relief, maskSize: "100% 100%", WebkitMaskImage: relief, WebkitMaskSize: "100% 100%" }}
+          role="group"
+          aria-label={`Mapa muscular, vista ${label.toLowerCase()}`}
+        >
+          <rect width="200" height="436" fill="#79838e" />
           {halves((shape, mirrored) => {
-            if (!shape.slug) return null;
-            const muscle = bySlug.get(shape.slug);
-            if (!muscle || muscle.tone === "low") return null;
+            const muscle = shape.slug ? bySlug.get(shape.slug) : undefined;
+            const interactive = Boolean(muscle && shape.slug);
+            const isSelected = Boolean(shape.slug && shape.slug === selected);
+            const activate = () => {
+              if (shape.slug && muscle) {
+                haptic(6);
+                onSelect(shape.slug);
+              }
+            };
 
-            return <path key={`${shape.id}-glow-${mirrored}`} d={shape.d} fill={toneColor[muscle.tone]} opacity={intensityOf(muscle)} />;
+            return (
+              <path
+                key={`${shape.id}-${mirrored}`}
+                d={shape.d}
+                fill={muscle ? mapColor[muscle.tone] : "#a9b3be"}
+                fillOpacity={muscle && selected !== null && !isSelected ? 0.72 : 1}
+                className={cn("transition-[fill,fill-opacity] duration-500", interactive && "cursor-pointer outline-none")}
+                {...(interactive && !mirrored
+                  ? {
+                      role: "button",
+                      tabIndex: 0,
+                      "aria-label": `${muscleLabel[shape.slug!]}: ${muscleToneCopy[muscle!.tone].label}`,
+                      "aria-pressed": isSelected,
+                      onKeyDown: (event: KeyboardEvent) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          activate();
+                        }
+                      },
+                    }
+                  : { "aria-hidden": true })}
+                onClick={interactive ? activate : undefined}
+              />
+            );
           })}
-        </g>
-
-        {/* Muscles */}
-        {halves((shape, mirrored) => {
-          const muscle = shape.slug ? bySlug.get(shape.slug) : undefined;
-          const interactive = Boolean(muscle && shape.slug);
-          const isSelected = Boolean(shape.slug && shape.slug === selected);
-          const dimmed = selected !== null && !isSelected;
-
-          const activate = () => {
-            if (shape.slug && muscle) {
-              haptic(6);
-              onSelect(shape.slug);
-            }
-          };
-
-          return (
-            <path
-              key={`${shape.id}-${mirrored}`}
-              d={shape.d}
-              fill={muscle ? toneColor[muscle.tone] : "var(--fill-2)"}
-              fillOpacity={muscle ? (0.35 + 0.65 * intensityOf(muscle)) * (dimmed ? 0.55 : 1) : 1}
-              stroke="var(--bg-solid)"
-              strokeWidth={1.2}
-              strokeLinejoin="round"
-              className={cn("transition-[fill,fill-opacity] duration-500", interactive && "cursor-pointer outline-none")}
-              {...(interactive && !mirrored
-                ? {
-                    role: "button",
-                    tabIndex: 0,
-                    "aria-label": `${muscleLabel[shape.slug!]}: ${muscleToneCopy[muscle!.tone].label}`,
-                    "aria-pressed": isSelected,
-                    onKeyDown: (event: KeyboardEvent) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        activate();
-                      }
-                    },
-                  }
-                : { "aria-hidden": true })}
-              onClick={interactive ? activate : undefined}
-            />
-          );
-        })}
-
-        {/* Selection outline on top */}
-        {selected
-          ? halves((shape, mirrored) =>
-              shape.slug === selected ? (
-                <path
-                  key={`${shape.id}-sel-${mirrored}`}
-                  d={shape.d}
-                  fill="none"
-                  stroke="var(--label)"
-                  strokeOpacity={0.75}
-                  strokeWidth={1.1}
-                  strokeLinejoin="round"
-                  pointerEvents="none"
-                />
-              ) : null,
-            )
-          : null}
-      </svg>
+        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element -- ya viene en webp al tamaño justo */}
+        <img src={`/gear/cuerpo-${side}.webp`} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full mix-blend-multiply select-none" />
+        {selected ? (
+          <svg viewBox="0 0 200 436" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full">
+            {halves((shape, mirrored) => (shape.slug === selected ? <path key={`${shape.id}-${mirrored}`} d={shape.d} fill="none" stroke="#ffffff" strokeOpacity={0.85} strokeWidth={1.2} strokeLinejoin="round" /> : null))}
+          </svg>
+        ) : null}
+      </div>
       <figcaption className="text-footnote text-label-2">
         {label}
       </figcaption>
@@ -222,8 +171,8 @@ export function AnatomyMap({ muscles }: { muscles: MuscleLoadSummary[] }) {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-1">
-        <Figure shapes={FRONT} label="Frente" bySlug={bySlug} selected={selected} onSelect={toggle} />
-        <Figure shapes={BACK} label="Espalda" bySlug={bySlug} selected={selected} onSelect={toggle} />
+        <Figure shapes={FRONT} label="Frente" side="frente" bySlug={bySlug} selected={selected} onSelect={toggle} />
+        <Figure shapes={BACK} label="Espalda" side="espalda" bySlug={bySlug} selected={selected} onSelect={toggle} />
       </div>
 
       <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5">

@@ -8,7 +8,7 @@ import { cn, haptic } from "@/lib/ui/cn";
 
 const show = (value: number) => (value ? String(value).replace(".", ",") : "");
 
-function MetricPill({ label, value, min, max, step, onChange, wide }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; wide?: boolean | undefined }) {
+function MetricPill({ label, value, min, max, step, first, onChange, wide }: { label: string; value: number; min: number; max: number; step: number; first?: number | undefined; onChange: (value: number) => void; wide?: boolean | undefined }) {
   // Mientras se escribe manda el texto; al salir vuelve a mandar el dato.
   const [draft, setDraft] = useState<string | null>(null);
   const button = (name: string, next: number, enabled: boolean, Icon: typeof IconMinus) => (
@@ -53,13 +53,13 @@ function MetricPill({ label, value, min, max, step, onChange, wide }: { label: s
         />
         <span className="text-caption1 text-label-2">{label === "RPE" ? "Esfuerzo (RPE), de 1 a 10" : label}</span>
       </label>
-      {button("Sumar", value + step, value < max, IconPlus)}
+      {button("Sumar", value === 0 && first ? first : value + step, value < max, IconPlus)}
     </div>
   );
 }
 
 /** Editor de una serie: botones grandes para el pulgar, o tocar el numero y escribirlo. */
-export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5 }: { entryIndex: number; setIndex: number; set: WorkoutDraftSet; weightStep?: number | undefined }) {
+export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5, firstWeight }: { entryIndex: number; setIndex: number; set: WorkoutDraftSet; weightStep?: number | undefined; /** Con barra, el primer toque ya cuenta la barra. */ firstWeight?: number | undefined }) {
   const { setValue } = useTraining();
   const change = (field: SetField) => (value: number) => setValue(entryIndex, setIndex, field, value);
 
@@ -69,7 +69,7 @@ export function SetEditor({ entryIndex, setIndex, set, weightStep = 2.5 }: { ent
         <MetricPill wide label="Minutos" value={set.durationMinutes} min={0.5} max={240} step={set.durationMinutes < 5 ? 0.5 : 1} onChange={change("durationMinutes")} />
       ) : (
         <>
-          <MetricPill label="Kg" value={set.weightKg ?? 0} min={0} max={500} step={weightStep} onChange={change("weightKg")} />
+          <MetricPill label="Kg" value={set.weightKg ?? 0} min={0} max={500} step={weightStep} first={firstWeight} onChange={change("weightKg")} />
           <MetricPill label="Reps" value={set.reps ?? 0} min={1} max={100} step={1} onChange={change("reps")} />
         </>
       )}

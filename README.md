@@ -23,11 +23,13 @@ Requiere Node 22.13 o más nuevo.
 ## Verificar
 
 - `npm run lint`, `npm run typecheck`, `npm run build`
-- `npm test`: pruebas de las cuentas
+- `npm test`: pruebas de las cuentas y de los dibujos
 
 ## Imágenes
 
-`apps/web/public/gear`: objetos propios hechos en Blender (webp, 1,8 MB en total). `lista.json` es lo que se guarda para usar sin señal: al sumar una imagen, agregarla ahí. Las frutas parten de modelos de Poly Haven (CC0).
+`apps/web/public/gear`: objetos propios hechos en Blender (webp, unos 5 MB en total). `lista.json` es lo que se guarda para usar sin señal: al sumar una imagen, agregarla ahí. Algunas frutas y verduras parten de modelos de Poly Haven (CC0).
+
+Qué dibujo lleva cada alimento y cada ejercicio se define en `apps/web/src/lib/ui/objects.ts`. `npm test` avisa si a alguno le falta el suyo. `cuerpo-frente` y `cuerpo-espalda` son el relieve del mapa muscular: salen de las mismas formas de `anatomy-map.tsx`.
 
 ## Respaldo
 
