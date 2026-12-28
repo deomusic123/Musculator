@@ -139,6 +139,25 @@ export function weightStep(slug: string, weightKg?: number) {
   return 2.5;
 }
 
+/** Serie pesada: basicos con peso libre o Smith, y desde 40 kg para que el 10% menos exista en discos. */
+export function canGoHeavy(slug: string, weightKg: number) {
+  const exercise = findExercise(slug);
+
+  return Boolean(exercise?.isCompound) && (exercise?.equipment === "Barra" || exercise?.equipment === "Smith") && weightKg >= 40;
+}
+
+/** 10% menos, en discos que existen. */
+export const backOffWeight = (weightKg: number) => Math.round((weightKg * 0.9) / 2.5) * 2.5;
+
+/** Una sola serie con el peso mas alto y las siguientes 10% abajo: el orden importa. */
+function isHeavyFirst(slug: string, point: ExercisePoint) {
+  if (!canGoHeavy(slug, point.topWeight)) return false;
+  const top = point.sets.findIndex((set) => set.weightKg === point.topWeight);
+  const after = point.sets.slice(top + 1);
+
+  return after.length > 0 && after.every((set) => set.weightKg === backOffWeight(point.topWeight));
+}
+
 const kg = (value: number) => `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })} kg`;
 const toStep = (value: number, step: number) => Math.max(step, Math.round(value / step) * step);
 
@@ -207,6 +226,36 @@ function firstFromMark(slug: string, low: number, start: Pick<Profile, "marks" |
   };
 }
 
+/** Con serie pesada decide esa sola serie: las de descarga la siguen, siempre 10% abajo. */
+function suggestHeavyFirst(slug: string, last: ExercisePoint, run: ExercisePoint[], low: number, step: number): Suggestion {
+  const top = last.sets.find((set) => set.weightKg === last.topWeight)!;
+  const [reps, effort, high] = [top.reps ?? 0, top.rpe ?? 8, low + 2];
+  const at = (weightKg: number, next: number) => {
+    const lighter = canGoHeavy(slug, weightKg) ? backOffWeight(weightKg) : weightKg;
+    let seen = false;
+    return last.sets.map((set) => {
+      if (set.weightKg === last.topWeight && !seen) {
+        seen = true;
+        return { ...set, weightKg, reps: next, rpe: 8 };
+      }
+      return seen ? { ...set, weightKg: lighter, reps: lighter < weightKg ? high : next, rpe: 8 } : { ...set };
+    });
+  };
+
+  if (reps >= high && effort <= 9) {
+    return { sets: at(last.topWeight + step, low), action: "subir", last, reason: `Hiciste ${reps} en la serie pesada: subí a ${kg(last.topWeight + step)}. Las demás, a ${kg(backOffWeight(last.topWeight + step))}.` };
+  }
+  // Es una sola serie: se mira cuanto daba (hechas mas las que sobraban) y se espera mas que con series parejas.
+  const able = run.map((point) => point.topReps + clamp(10 - (point.sets.find((set) => set.weightKg === point.topWeight)?.rpe ?? 8), 0, 4));
+  const stuck = run.length >= 6 && Math.max(...able.slice(-3)) <= Math.max(...able.slice(0, -3));
+  if ((reps < low && (effort >= 9.5 || reps < low - 2)) || stuck) {
+    const weightKg = Math.min(last.topWeight - step, toStep(last.topWeight * (stuck ? 0.9 : 0.95), 2.5));
+    return { sets: at(weightKg, stuck ? high : low), action: "bajar", last, reason: stuck ? `Llevás ${run.length} sesiones sin mejorar la serie pesada. Bajá a ${kg(weightKg)}, recuperá y volvé a subir.` : `La serie pesada quedó abajo de ${low}: bajá a ${kg(weightKg)}.` };
+  }
+
+  return { sets: at(last.topWeight, clamp(reps + (effort >= 9.5 ? 0 : 1), low, high)), action: "repetir", last, reason: `Primera serie pesada y las demás 10% abajo. Subís cuando hagas ${high} en la pesada con una de sobra.` };
+}
+
 /** Doble progresion: primero se completan las repeticiones, despues sube el peso. */
 export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now(), start?: Pick<Profile, "marks" | "trainingNow">): Suggestion {
   const history = exerciseHistory(records, slug);
@@ -256,6 +305,8 @@ export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profil
       reason: weightKg < last.topWeight ? `Pasaron ${Math.round(days)} días. Retomá con ${kg(weightKg)}.` : `Pasaron ${Math.round(days)} días. Retomá con el mismo peso, sin llegar al límite.`,
     };
   }
+
+  if (isHeavyFirst(slug, last)) return suggestHeavyFirst(slug, last, sameWeightRun(history), low, step);
 
   // Las series livianas de aproximacion no cuentan para decidir.
   const work = last.sets.filter((set) => isWork(set, last.topWeight));

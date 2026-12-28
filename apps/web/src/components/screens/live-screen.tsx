@@ -1,6 +1,6 @@
 "use client";
 
-import { findExercise, isAssisted, weightStep, type PersonalRecord } from "@musculator/domain";
+import { findExercise, hasHeavyFirst, isAssisted, warmupSets, weightStep, type PersonalRecord } from "@musculator/domain";
 import type { WorkoutRecord } from "@musculator/contracts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -176,6 +176,10 @@ export function LiveScreen() {
   const plates = platesPerSide(kg);
   const noWeight = set.durationMinutes === undefined && kg === 0;
   const bodyweight = equipment === "Peso corporal";
+  // La aproximacion va una sola vez por musculo: en el primer basico, antes de empezar.
+  const muscle = findExercise(entry.slug)?.primaryMuscle;
+  const fresh = !entry.sets.some((_, index) => isDone(entryIndex, index)) && !session.entries.slice(0, entryIndex).some((item) => findExercise(item.slug)?.isCompound && findExercise(item.slug)?.primaryMuscle === muscle);
+  const warmup = fresh ? warmupSets(entry.slug, kg) : [];
   const difference = kg - lastTop;
   const compare = !last || lastTop === 0 || kg === 0 ? null : Math.abs(difference) < 0.01 ? "Igual que la última vez." : `${formatKg(Math.abs(difference))} kg ${difference > 0 ? "más" : "menos"} que la última vez.`;
   const nextText = set.durationMinutes ? `${formatNumber(set.durationMinutes)} min` : noWeight ? `${set.reps ?? 0} repeticiones` : `${formatKg(kg)} kg por ${set.reps ?? 0}`;
@@ -324,7 +328,12 @@ export function LiveScreen() {
               {last.sets.map((item) => (item.durationMinutes ? `${formatNumber(item.durationMinutes)} min` : `${formatKg(item.weightKg ?? 0)}×${item.reps ?? 0}`)).join(", ")}
             </p>
           ) : null}
-          <p>{suggestion.reason}</p>
+          <p>{hasHeavyFirst(entry.slug, entry.sets) && !hasHeavyFirst(entry.slug, suggestion.sets) ? "La primera serie va pesada y las demás 10% abajo, para sumar trabajo sin quemarte. La pesada decide cuándo subís." : suggestion.reason}</p>
+          {warmup.length > 0 ? (
+            <p>
+              <span className="font-semibold text-label">Antes, para entrar en calor:</span> {warmup.map((item) => `${formatKg(item.weightKg)}×${item.reps}`).join(", ")}
+            </p>
+          ) : null}
           {machine ? (
             <p>
               <span className="font-semibold text-label">{machine.name}:</span> {machine.settings}

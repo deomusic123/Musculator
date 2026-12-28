@@ -70,7 +70,7 @@ export function PlanAiSheet({ open, onOpenChange, onUsed }: { open: boolean; onO
       {plan ? (
         <div className="grid gap-6 pt-1">
           <p className="rounded-group bg-grouped-2 p-4 text-body shadow-card">{plan.reason}</p>
-          <ListSection header="Ejercicios" footer="Los kilos se cargan solos según tu última vez. Después podés cambiar todo.">
+          <ListSection header="Ejercicios" footer={`Unos ${plan.minutes} minutos con descansos. Los kilos se cargan solos según tu última vez y después podés cambiar todo.`}>
             {plan.exercises.map((item) => (
               <ListRow
                 key={item.slug}

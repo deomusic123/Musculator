@@ -1,7 +1,7 @@
 "use client";
 
 import type { Machine, Routine, TrainingExerciseCatalogItem, TrainingTemplateBlueprint } from "@musculator/contracts";
-import { createEntryFromCatalog, findExercise, isTimed, trainingExerciseCatalog, trainingTemplates } from "@musculator/domain";
+import { createTrainingTemplateSession, findExercise, isTimed, trainingExerciseCatalog, trainingTemplates } from "@musculator/domain";
 import { useState } from "react";
 import { AnatomyMap } from "@/components/charts/anatomy-map";
 import { Screen } from "@/components/shell/screen";
@@ -284,16 +284,16 @@ function TemplateSheet({
           <div className="grid gap-6 pt-2">
             <p className="px-1 text-center text-subhead text-label-2">{template.description}</p>
             <ListSection header={`${sessionKindLabel[template.sessionKind]} · ${template.goal ?? ""}`}>
-              {template.entries.map((entry) => {
+              {template.entries.map((entry, index) => {
                 const exercise = trainingExerciseCatalog.find((item) => item.slug === entry.exerciseSlug);
-                const sets = entry.exerciseSlug ? createEntryFromCatalog(entry.exerciseSlug).sets : [];
+                const sets = createTrainingTemplateSession(template.id).entries[index]?.sets ?? [];
 
                 return (
                   <ListRow
                     key={`${entry.exerciseSlug}-${entry.sequenceIndex}`}
                     leading={<Thumb name={gearFor(entry.exerciseSlug)} />}
                     title={exercise?.name ?? entry.exerciseSlug}
-                    subtitle={entry.notes ?? describeSets(sets)}
+                    subtitle={entry.heavyFirst ? "La primera serie pesada, las demás 10% abajo" : exercise ? muscleLabel[exercise.primaryMuscle] : undefined}
                     value={describeSets(sets).split(" · ")[0]}
                   />
                 );

@@ -146,6 +146,8 @@ export const trainingTemplateExerciseSchema = z.object({
   targetRpe: z.number().min(1).max(10).optional(),
   stimulusVector: stimulusVectorSchema.optional(),
   notes: z.string().max(240).optional(),
+  /** Una serie pesada y las demas 10% abajo. */
+  heavyFirst: z.boolean().optional(),
   setTargets: z.array(trainingTemplateSetTargetSchema),
 }).refine((value) => value.exerciseSlug || value.rawExerciseName, {
   message: "Cada ejercicio del template necesita exerciseSlug o rawExerciseName.",

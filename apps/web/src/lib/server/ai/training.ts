@@ -1,5 +1,5 @@
 import "server-only";
-import { buildDossier, exerciseCatalog, findExercise, isTimed, repRange } from "@musculator/domain";
+import { buildDossier, exerciseCatalog, findExercise, fitPlan, isTimed, planMinutes, repRange } from "@musculator/domain";
 import type { WorkoutDraftSet } from "@musculator/contracts";
 import { z } from "zod/v4";
 import { getData, getProfile } from "../db";
@@ -78,6 +78,8 @@ export type MachineResult = Awaited<ReturnType<typeof identifyMachine>>;
 const planSchema = z.object({
   titulo: z.string(),
   motivo: z.string().describe("Por qué esta sesión hoy, en 2 frases, citando datos de la ficha"),
+  minutos: z.number().int().nullable().describe("Tiempo disponible: el del pedido si lo dice, si no profile.sessionMinutes. null si no hay ninguno"),
+  principal: slug.nullable().describe("El básico con barra o Smith que va pesado hoy, o null"),
   ejercicios: z.array(z.object({ slug, series: z.number().int(), repeticiones: z.number().int(), motivo: z.string().describe("Una frase corta") })),
 });
 
@@ -86,11 +88,17 @@ const PLAN_SYSTEM = `Sos entrenador personal y armás la sesión de hoy con la f
 Criterio:
 - Priorizá músculos recuperados y los que estén abajo de 10 series por semana. Evitá cargar fuerte un músculo con menos de 60% de recuperación.
 - Referencia semanal por músculo: 10 a 20 series efectivas. Un principiante progresa con menos.
-- Primero los multiarticulares. 5 a 7 ejercicios y 14 a 22 series, salvo que pida otra cosa.
+- Orden: un básico pesado, uno o dos básicos más, aislados y al final el core. 5 a 7 ejercicios y 14 a 22 series, salvo que pida otra cosa.
+- principal: el básico pesado del día, primero en la lista, con 3 o 4 series. La app le pone una serie pesada y las demás 10% abajo. null para principiantes, vueltas de una pausa larga, lesiones o condiciones de salud sin visto bueno.
+- Un solo ejercicio pesado con barra que cargue la zona lumbar por sesión (peso muerto, rumano, sentadilla, remo con barra) y nunca al fallo. El resto del trabajo de esa zona, con apoyo o en máquina.
+- Que los ejercicios se complementen en vez de repetirse: en espalda un jalón y un remo; en pecho un press inclinado y uno plano; en femoral uno de cadera (peso muerto, rumano) y uno de rodilla (curl); en pierna, algo de a un lado si hay tiempo. Dos ejercicios casi iguales solo si lo pide.
+- Mirá todo el cuerpo en la semana: hombro lateral, hombro posterior, femoral y gemelos suelen quedar cortos aunque pecho y espalda estén completos.
+- Si pide un día de una división (empuje, tracción, pierna, torso), respetala y elegí el foco según qué parte lleva más días sin trabajar.
+- Aislar antes del básico (prefatiga) solo si lo pide o si una molestia obliga a usar menos peso: baja lo que se levanta después y no mostró dar más músculo.
 - Compuestos de 6 a 10 repeticiones (4 a 6 si el objetivo es fuerza), aislamiento de 10 a 15.
 - Preferí ejercicios que ya hace, para poder medir progreso, y máquinas que ya guardó. Cambiá solo con motivo.
 - Entrena con lo que tiene (profile.place y profile.homeGear): en "sin_equipo", solo peso corporal; en "casa" o "gimnasio_chico", solo lo que marcó en homeGear, si marcó algo. "gimnasio" es sala completa.
-- La sesión entra en profile.sessionMinutes, contando descansos: unos 3 minutos por serie. Si es corto, menos ejercicios.
+- La sesión entra en el tiempo disponible. Contá unos 3 minutos por serie de básico, 2 por serie de aislamiento y el doble de trabajo en los de a un lado. Si es corto, menos ejercicios; la app recorta desde el final lo que no entre.
 - Sumá algo de volumen en profile.priorities. No incluyas lo que figura en profile.avoid. Tené en cuenta el cansancio de profile.sports.
 - Si profile.trainingNow es "pausa_larga" o nunca entrenó, volumen bajo y ejercicios simples.
 - Si hay profile.conditions y medicalOk no es true: sesión moderada, lejos del fallo, y en el motivo pedí el visto bueno médico antes de empezar.
@@ -116,16 +124,17 @@ export async function createPlan(user: string, request: string) {
   const exercises = result.ejercicios.filter((item) => !seen.has(item.slug) && seen.add(item.slug)).slice(0, 10);
   if (exercises.length === 0) throw new AiError("No pude armar una rutina con ese pedido. Contame un poco más.", 422);
 
-  return {
-    title: result.titulo.slice(0, 80) || "Sesión de hoy",
-    reason: result.motivo,
-    exercises: exercises.map((item) => {
+  const planned = fitPlan(
+    exercises.map((item) => {
       const [low, high] = repRange(item.slug, data.profile.goal);
       const reps = isTimed(item.slug) ? Math.min(Math.max(item.repeticiones, 1), 60) : Math.min(Math.max(item.repeticiones, Math.min(low, 3)), Math.max(high, 20));
 
-      return { slug: item.slug, sets: Math.min(Math.max(item.series, 1), 6), reps, reason: item.motivo };
+      return { slug: item.slug, sets: Math.min(Math.max(item.series, 1), 6), reps, reason: item.motivo, heavy: item.slug === result.principal };
     }),
-  };
+    result.minutos === null ? null : Math.min(Math.max(result.minutos, 15), 180),
+  );
+
+  return { title: result.titulo.slice(0, 80) || "Sesión de hoy", reason: result.motivo, minutes: planMinutes(planned), exercises: planned };
 }
 
 export type PlanResult = Awaited<ReturnType<typeof createPlan>>;

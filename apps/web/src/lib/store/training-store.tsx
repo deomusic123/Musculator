@@ -22,12 +22,18 @@ import {
   createEntryFromCatalog,
   createTrainingTemplateSession,
   dayKey,
+  heavyFirst,
   latestWeight,
+  needsCaution,
   newRecords,
   personalTargets,
+  pushLast,
   realReadiness,
+  repRange,
+  restSeconds,
   suggestedReminders,
   suggestNext,
+  trainingTemplates,
   type PersonalTargets,
   type PersonalRecord,
   type Readiness,
@@ -54,6 +60,9 @@ export interface LiveWorkout {
   startedAt: number;
   restEndsAt: number | null;
   restDuration: number;
+  /** Ejercicio que se esta descansando y los segundos que la persona le suma o resta. */
+  restSlug?: string | undefined;
+  restShift?: Record<string, number> | undefined;
 }
 
 interface WorkoutState {
@@ -202,27 +211,30 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
           index === action.entryIndex && setIndex === action.setIndex ? nextValue : (completed[index]?.[setIndex] ?? false),
         ),
       );
-      const live = state.live
-        ? {
-            ...state.live,
-            restEndsAt: nextValue ? Date.now() + state.live.restDuration * 1000 : state.live.restEndsAt,
-          }
-        : null;
+      const { slug, sets } = session.entries[action.entryIndex]!;
+      const rest = Math.max(15, restSeconds(slug, sets[action.setIndex]?.reps) + (state.live?.restShift?.[slug] ?? 0));
+      const live = state.live && nextValue ? { ...state.live, restEndsAt: Date.now() + rest * 1000, restDuration: rest, restSlug: slug } : state.live;
 
       return { ...state, completed: flags, live };
     }
 
-    case "rest":
-      return state.live
+    case "rest": {
+      const { live } = state;
+      const slug = live?.restSlug;
+      const shift = live && slug && action.duration !== undefined ? action.duration - live.restDuration : 0;
+
+      return live
         ? {
             ...state,
             live: {
-              ...state.live,
+              ...live,
+              ...(slug && shift ? { restShift: { ...live.restShift, [slug]: (live.restShift?.[slug] ?? 0) + shift } } : {}),
               restEndsAt: action.endsAt,
-              restDuration: action.duration ?? state.live.restDuration,
+              restDuration: action.duration ?? live.restDuration,
             },
           }
         : state;
+    }
 
     case "end-live":
       return { ...state, session: { ...session, notes: undefined }, live: null, completed: emptyCompletion(session) };
@@ -306,6 +318,8 @@ export interface PlannedExercise {
   sets?: number | undefined;
   reps?: number | undefined;
   exact?: WorkoutDraftSet[] | undefined;
+  /** Primera serie pesada y las demas 10% abajo, si hay historial y nivel para eso. */
+  heavy?: boolean | undefined;
 }
 
 interface TrainingStore {
@@ -506,7 +520,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
 
   /* ---- Plan: cada ejercicio llega con el peso que toca segun el historial. */
   const buildEntry = useCallback(
-    ({ slug, sets, reps, exact }: PlannedExercise): TrainingSessionEntry => {
+    ({ slug, sets, reps, exact, heavy }: PlannedExercise): TrainingSessionEntry => {
       const base = createEntryFromCatalog(slug);
       if (exact?.length) return { ...base, sets: exact };
       const suggestion = suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile);
@@ -514,14 +528,15 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
       const timed = source[0]?.durationMinutes !== undefined;
       const count = sets ?? source.length;
 
-      return {
-        ...base,
-        sets: Array.from({ length: count }, (_, index) => {
-          const set = { ...(source[index] ?? source.at(-1)!) };
-          if (reps === undefined) return set;
-          return timed ? { ...set, durationMinutes: reps } : { ...set, reps: suggestion.sets.length > 0 ? (set.reps ?? reps) : reps };
-        }),
-      };
+      const planned = Array.from({ length: count }, (_, index) => {
+        const set = { ...(source[index] ?? source.at(-1)!) };
+        if (reps === undefined) return set;
+        return timed ? { ...set, durationMinutes: reps } : { ...set, reps: suggestion.sets.length > 0 ? (set.reps ?? reps) : reps };
+      });
+      // Despues de una pausa o de bajar el peso, todas las series iguales.
+      const strong = heavy && !needsCaution(data.profile) && data.profile.injuryAreas.length === 0 && (suggestion.action === "repetir" || suggestion.action === "subir");
+
+      return { ...base, sets: pushLast(slug, strong ? heavyFirst(slug, planned, repRange(slug, data.profile.goal)[0]) : planned, data.profile) };
     },
     [data.workouts, data.profile],
   );
@@ -537,7 +552,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
   const applyTemplate = useCallback(
     (templateId: string) => {
       const template = createTrainingTemplateSession(templateId);
-      dispatch({ type: "replace-session", session: { ...template, entries: template.entries.map((entry) => buildEntry({ slug: entry.slug })) } });
+      dispatch({ type: "replace-session", session: { ...template, entries: template.entries.map((entry, index) => buildEntry({ slug: entry.slug, sets: entry.sets.length, reps: entry.sets[0]?.durationMinutes ?? entry.sets[0]?.reps, heavy: trainingTemplates.find((item) => item.id === templateId)?.entries[index]?.heavyFirst })) } });
     },
     [buildEntry],
   );

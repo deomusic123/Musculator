@@ -57,81 +57,84 @@ function roundToOneDecimal(value: number) {
   return Math.round(value * 10) / 10;
 }
 
-function buildTemplateEntry(slug: string, sequenceIndex: number, notes?: string) {
-  const setTargets = starterSets(slug).map(
-    (set, setIndex) => ({
-      setIndex: setIndex + 1,
-      targetRepsMin: set.reps,
-      targetRepsMax: set.reps,
-      targetWeightKg: set.weightKg,
-      targetDurationSeconds: slug === "heavy-bag-rounds" ? 180 : undefined,
-      targetRpe: set.rpe,
-    }),
-  );
+/** [slug, series, repeticiones o minutos, "pesada" = una serie pesada y las demas 10% abajo] */
+type TemplateRow = [slug: string, sets: number, reps: number, heavy?: "pesada"];
+
+function templateSets(slug: string, count: number, reps: number): WorkoutDraftSet[] {
+  const base = starterSets(slug)[0]!;
+
+  return Array.from({ length: count }, () => (isTimed(slug) ? { ...base, durationMinutes: reps } : { ...base, reps }));
+}
+
+function buildTemplateEntry([slug, count, reps, heavy]: TemplateRow, sequenceIndex: number) {
+  const timed = isTimed(slug);
+  const target = timed ? { targetDurationSeconds: reps * 60 } : { targetRepsMin: reps, targetRepsMax: reps, targetWeightKg: 0 };
 
   return {
     exerciseSlug: slug,
     sequenceIndex,
-    targetSets: setTargets.length,
-    targetRepsMin: setTargets[0]?.targetRepsMin,
-    targetRepsMax: setTargets[0]?.targetRepsMax,
-    targetWeightKg: setTargets[0]?.targetWeightKg,
-    targetDurationSeconds: slug === "heavy-bag-rounds" ? 180 : undefined,
-    targetRpe: setTargets[0]?.targetRpe,
-    stimulusVector: trainingExerciseCatalog.find((exercise) => exercise.slug === slug)?.stimulusVector,
-    notes,
-    setTargets,
+    targetSets: count,
+    ...target,
+    targetRpe: 8,
+    stimulusVector: findExercise(slug)?.stimulusVector,
+    ...(heavy ? { heavyFirst: true } : {}),
+    setTargets: Array.from({ length: count }, (_, index) => ({ setIndex: index + 1, ...target, targetRpe: 8 })),
   };
 }
 
+/*
+ * Una semana de cinco dias para quien ya entrena. Cada dia: un basico pesado, uno o
+ * dos basicos mas, aislados y al final el core. Cada musculo suma entre 8 y 20 series
+ * por semana y se toca dos veces; una prueba lo controla.
+ */
 export const trainingTemplates: TrainingTemplateBlueprint[] = [
-  {
-    id: "pull-density",
-    name: "Tracción",
-    description: "Espalda pesada con mucho tonelaje y trabajo accesorio de biceps.",
-    sessionKind: "strength",
-    goal: "densidad y traccion horizontal",
-    entries: [
-      buildTemplateEntry("barbell-row", 0, "Back-off pesado para dorsal y trapecio."),
-      buildTemplateEntry("lat-pulldown", 1, "Compensa con amplitud y rango completo."),
-      buildTemplateEntry("barbell-curl", 2, "Cierra con accesorio de biceps."),
-    ],
-  },
   {
     id: "push-hypertrophy",
     name: "Empuje",
-    description: "Pecho y hombro con mezcla de fuerza base y trabajo de amplitud.",
+    description: "Pecho, hombros y tríceps. El press inclinado va pesado; los laterales cierran el hombro.",
     sessionKind: "strength",
-    goal: "empuje y volumen de torso",
-    entries: [
-      buildTemplateEntry("incline-bench-press", 0),
-      buildTemplateEntry("machine-fly", 1),
-      buildTemplateEntry("lateral-raise", 2),
-      buildTemplateEntry("rope-pushdown", 3),
-    ],
+    goal: "pecho, hombros y tríceps",
+    entries: ([["incline-bench-press", 3, 6, "pesada"], ["dumbbell-bench-press", 3, 8], ["machine-shoulder-press", 3, 10], ["lateral-raise", 4, 12], ["skull-crusher", 3, 10], ["plank", 2, 1]] as TemplateRow[]).map(buildTemplateEntry),
+  },
+  {
+    id: "pull-density",
+    name: "Tracción",
+    description: "Espalda completa: un jalón, dos remos, hombro de atrás y bíceps.",
+    sessionKind: "strength",
+    goal: "espalda y bíceps",
+    entries: ([["barbell-row", 3, 6, "pesada"], ["lat-pulldown", 4, 8], ["dumbbell-row", 3, 10], ["reverse-fly", 3, 12], ["dumbbell-curl", 3, 10], ["hammer-curl", 2, 12]] as TemplateRow[]).map(buildTemplateEntry),
   },
   {
     id: "legs-strength",
-    name: "Pierna",
-    description: "Pierna dominante en cuadriceps y cadena posterior.",
+    name: "Cuádriceps",
+    description: "Sentadilla pesada, trabajo de a una pierna, extensión y gemelos.",
     sessionKind: "strength",
-    goal: "fuerza base y cadena posterior",
-    entries: [
-      buildTemplateEntry("back-squat", 0),
-      buildTemplateEntry("romanian-deadlift", 1),
-      buildTemplateEntry("leg-press", 2),
-      buildTemplateEntry("hip-thrust", 3),
-    ],
+    goal: "cuádriceps y gemelos",
+    entries: ([["back-squat", 3, 6, "pesada"], ["bulgarian-split-squat", 3, 8], ["leg-press", 3, 10], ["leg-extension", 3, 12], ["standing-calf-raise", 4, 10], ["plank", 2, 1]] as TemplateRow[]).map(buildTemplateEntry),
+  },
+  {
+    id: "torso-full",
+    name: "Torso",
+    description: "Segunda vuelta de la semana para pecho, espalda, hombros y brazos.",
+    sessionKind: "strength",
+    goal: "pecho, espalda y hombros",
+    entries: ([["smith-incline-press", 3, 6, "pesada"], ["seated-cable-row", 3, 8], ["dumbbell-shoulder-press", 3, 8], ["close-grip-pulldown", 3, 8], ["lateral-raise", 3, 12], ["cable-curl", 3, 12], ["cable-crunch", 2, 12]] as TemplateRow[]).map(buildTemplateEntry),
+  },
+  {
+    id: "legs-posterior",
+    name: "Glúteo y femoral",
+    description: "Peso muerto pesado, hip thrust, curl femoral y gemelos.",
+    sessionKind: "strength",
+    goal: "femoral, glúteo y gemelos",
+    entries: ([["deadlift", 3, 6, "pesada"], ["hip-thrust", 3, 8], ["seated-leg-curl", 4, 10], ["lunge", 2, 10], ["seated-calf-raise", 4, 12], ["cable-crunch", 2, 12]] as TemplateRow[]).map(buildTemplateEntry),
   },
   {
     id: "boxing-cardio",
     name: "Boxeo",
-    description: "Rounds metabolicos con foco en capacidad de trabajo y descarga neural de fuerza estricta.",
+    description: "Cinco rounds de 3 minutos en el saco, con un minuto de pausa.",
     sessionKind: "conditioning",
-    goal: "acondicionamiento y rounds de saco",
-    entries: [
-      buildTemplateEntry("heavy-bag-rounds", 0, "5 rounds de 3 minutos con 60 segundos de pausa."),
-    ],
+    goal: "resistencia",
+    entries: ([["heavy-bag-rounds", 5, 3]] as TemplateRow[]).map(buildTemplateEntry),
   },
 ];
 
@@ -255,7 +258,9 @@ export function createTrainingTemplateSession(templateId: string): TrainingSessi
         throw new Error(`El template ${templateId} tiene una entrada sin exerciseSlug.`);
       }
 
-      return createEntryFromCatalog(entry.exerciseSlug);
+      const reps = entry.targetRepsMin ?? (entry.targetDurationSeconds ?? 60) / 60;
+
+      return { ...createEntryFromCatalog(entry.exerciseSlug), sets: templateSets(entry.exerciseSlug, entry.targetSets, reps) };
     }),
   };
 }
