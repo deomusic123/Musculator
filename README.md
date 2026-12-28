@@ -31,6 +31,8 @@ Requiere Node 22.13 o más nuevo.
 
 Qué dibujo lleva cada alimento y cada ejercicio se define en `apps/web/src/lib/ui/objects.ts`. `npm test` avisa si a alguno le falta el suyo. `cuerpo-frente` y `cuerpo-espalda` son el relieve del mapa muscular: salen de las mismas formas de `anatomy-map.tsx`.
 
+`apps/web/public/como`: la figura de cada ejercicio en movimiento, 25 cuadros en una grilla de 5×5. El cuerpo parte de MakeHuman (CC0). Los textos están en `apps/web/src/lib/training/tutorials.ts`. Al cambiar una figura, subir el número de versión en `how-to.tsx`.
+
 ## Cuentas
 
 - Registro con nombre, correo, clave y código de invitación (`MUSCULATOR_INVITE`). Publicada y sin código, el registro queda cerrado. El link `/sign-up?codigo=...` ya lo trae puesto.

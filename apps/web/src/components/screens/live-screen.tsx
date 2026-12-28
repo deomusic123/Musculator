@@ -5,10 +5,11 @@ import type { WorkoutRecord } from "@musculator/contracts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ExercisePickerSheet } from "@/components/sheets/exercise-picker";
+import { HowToSheet, preloadHowTo } from "@/components/training/how-to";
 import { SetEditor } from "@/components/training/set-editor";
 import { Button, IconButton } from "@/components/ui/button";
 import { CountUp } from "@/components/ui/count-up";
-import { IconCheck, IconChevronDown, IconPlus } from "@/components/ui/icons";
+import { IconCheck, IconChevronDown, IconPlay, IconPlus } from "@/components/ui/icons";
 import { Card, ListRow, ListSection } from "@/components/ui/list";
 import { bigTitle, Glow, ObjectImage, plateColor, PlateStack, Thumb } from "@/components/ui/object";
 import { ActionSheet } from "@/components/ui/sheet";
@@ -78,6 +79,7 @@ export function LiveScreen() {
   const [scrolled, setScrolled] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [howTo, setHowTo] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [summary, setSummary] = useState<{ record: WorkoutRecord; records: PersonalRecord[] } | null>(null);
   const restWasRunning = useRef(false);
@@ -96,6 +98,11 @@ export function LiveScreen() {
 
     restWasRunning.current = resting;
   }, [live?.restEndsAt, resting, setRest]);
+
+  const exercises = live && session.entries.map((entry) => entry.slug).join(" ");
+  useEffect(() => {
+    if (exercises) preloadHowTo(exercises.split(" "));
+  }, [exercises]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -269,6 +276,12 @@ export function LiveScreen() {
             ) : (
               <ObjectImage name={gear} className="h-full w-full" />
             )}
+            <button type="button" onClick={() => setHowTo(entry.slug)} className="absolute inset-0 z-20 flex items-end justify-start">
+              <span className="pressable flex h-10 items-center gap-1.5 rounded-full bg-[#2b333bd9] pr-4 pl-3 text-subhead font-semibold shadow-card">
+                <IconPlay size={15} />
+                Cómo se hace
+              </span>
+            </button>
           </div>
 
           <ul className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
@@ -379,6 +392,7 @@ export function LiveScreen() {
         </div>
       </div>
 
+      <HowToSheet slug={howTo} onClose={() => setHowTo(null)} />
       <ExercisePickerSheet open={pickerOpen} onOpenChange={setPickerOpen} />
 
       <ActionSheet

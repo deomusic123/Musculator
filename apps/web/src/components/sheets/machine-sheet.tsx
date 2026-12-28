@@ -11,6 +11,7 @@ import { ListRow, ListSection } from "@/components/ui/list";
 import { ObjectImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
 import { Sheet } from "@/components/ui/sheet";
+import { Steps } from "@/components/ui/steps";
 import { useToast } from "@/components/ui/toast";
 import type { MachineResult } from "@/lib/server/ai/training";
 import { newId, useTraining } from "@/lib/store/training-store";
@@ -135,28 +136,6 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
         <Button onClick={saved ? onDone : save}>{saved ? "Listo" : "Guardar"}</Button>
       </div>
     </div>
-  );
-}
-
-function Steps({ title, items, numbered = false }: { title: string; items: string[]; numbered?: boolean | undefined }) {
-  if (items.length === 0) return null;
-
-  return (
-    <section className="grid gap-2.5">
-      <h2 className="px-1 section-title">{title}</h2>
-      <ol className="grid gap-3.5 px-1 text-callout">
-        {items.map((item, index) => (
-          <li key={item} className="flex gap-3">
-            {numbered ? (
-              <span className="-mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-fill-2 text-[14px] font-semibold">{index + 1}</span>
-            ) : (
-              <span className="mx-[9px] mt-[7px] h-2 w-2 shrink-0 rounded-full bg-fill" />
-            )}
-            {item}
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }
 

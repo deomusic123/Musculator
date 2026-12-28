@@ -230,6 +230,12 @@
   box-shadow: inset 0 0.5px 0 var(--separator);
 }
 
+/* La sombra de la figura se pierde antes del borde, sin corte. */
+@utility edge-fade {
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to bottom, #000 94%, transparent);
+  mask-composite: intersect;
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {
