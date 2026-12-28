@@ -11,6 +11,7 @@ import { LogSheet } from "@/components/sheets/log-sheet";
 import { MachineEditSheet, useMachinePhoto } from "@/components/sheets/machine-sheet";
 import { PlanAiSheet } from "@/components/sheets/plan-ai-sheet";
 import { StartWorkoutButton } from "@/components/sheets/start-workout";
+import { HowTo } from "@/components/training/how-to";
 import { ExerciseProgress } from "@/components/training/exercise-progress";
 import { Button, IconButton } from "@/components/ui/button";
 import { SearchField, SegmentedControl } from "@/components/ui/controls";
@@ -417,15 +418,8 @@ function ExerciseDetailSheet({ exercise, onClose }: { exercise: TrainingExercise
     >
       {exercise ? (
         <div className="grid grid-cols-1 gap-7 pt-1">
-          <ObjectImage name={gearFor(exercise.slug)} className="mx-auto h-[210px] w-full" />
+          <HowTo slug={exercise.slug} />
           <ExerciseProgress slug={exercise.slug} />
-          <ListSection header="Músculos">
-            <ListRow title="Primario" value={muscleLabel[exercise.primaryMuscle]} />
-            <ListRow
-              title="Secundarios"
-              value={exercise.secondaryMuscles.map((slug) => muscleLabel[slug]).join(", ") || "—"}
-            />
-          </ListSection>
           <ListSection header="Movimiento">
             <ListRow title="Patrón" value={movementLabel[exercise.movementPattern]} />
             <ListRow title="Tipo" value={exercise.isCompound ? "Compuesto" : "Aislamiento"} />

@@ -105,7 +105,7 @@ export function Sheet({
                     <div className="flex justify-start">{leading}</div>
                     <Dialog.Title
                       className={cn(
-                        "max-w-[56vw] truncate text-center text-[18px] font-semibold tracking-[-0.025em]",
+                        "line-clamp-2 max-w-[56vw] text-center text-[18px] leading-[22px] text-balance font-semibold tracking-[-0.025em]",
                         hideTitle && "sr-only",
                       )}
                     >

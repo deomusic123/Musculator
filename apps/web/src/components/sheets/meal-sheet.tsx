@@ -28,8 +28,6 @@ interface Photo {
   preview: string;
 }
 
-const MAX_PHOTOS = 3;
-
 export interface MealDraft {
   id: string;
   day: string;
@@ -38,7 +36,7 @@ export interface MealDraft {
   source: Meal["source"];
   items: DraftItem[];
   questions: PlateQuestion[];
-  photos: Photo[];
+  photo?: Photo | undefined;
   /** Lo que la persona ya aclaro, para no perderlo al recalcular. */
   notes: string[];
 }
@@ -96,17 +94,17 @@ export function useMealSheet(day: string) {
   const [saved, setSaved] = useState(false);
   const attempt = useRef(0);
 
-  const analyze = async (photos: Photo[], notes: string[] = [], again?: { draft: MealDraft; name: string; items: DraftItem[] }) => {
+  const analyze = async (photo: Photo, notes: string[] = [], again?: { draft: MealDraft; name: string; items: DraftItem[] }) => {
     const current = ++attempt.current;
-    setPreview(photos.at(-1)!.preview);
+    setPreview(photo.preview);
     try {
-      const plate = await postJson<PlateResult>("/api/ai/meal", { images: photos.map((photo) => photo.base64), note: [...notes, ...(again ? weighedNote(again.items) : [])].join(". ") });
+      const plate = await postJson<PlateResult>("/api/ai/meal", { image: photo.base64, note: [...notes, ...(again ? weighedNote(again.items) : [])].join(". ") });
       if (current !== attempt.current) return;
       const base = again?.draft ?? { day, eatenAt: eatenAt(day, today) };
       // Lo agregado a mano no estaba en la foto: se conserva.
       const added = again?.items.filter((item) => item.seenGrams === undefined) ?? [];
       const renamed = again && again.name !== again.draft.name;
-      setDraft({ id: newId(), day: base.day, eatenAt: base.eatenAt, name: renamed ? again.name : plate.name, source: "photo", items: [...plate.items.map((item) => keepWeighed(item, again?.items)), ...added], questions: plate.questions, photos, notes });
+      setDraft({ id: newId(), day: base.day, eatenAt: base.eatenAt, name: renamed ? again.name : plate.name, source: "photo", items: [...plate.items.map((item) => keepWeighed(item, again?.items)), ...added], questions: plate.questions, photo, notes });
       setSaved(false);
     } catch (error) {
       if (current === attempt.current) toast((error as Error).message, "error");
@@ -116,8 +114,8 @@ export function useMealSheet(day: string) {
   };
 
   const picker = usePhotoPicker((file) => {
-    photoToBase64(file)
-      .then((photo) => analyze([photo]))
+    photoToBase64(file, 1024)
+      .then((photo) => analyze(photo))
       .catch((error: Error) => toast(error.message, "error"));
   });
   const close = () => {
@@ -130,11 +128,11 @@ export function useMealSheet(day: string) {
     openPhoto: picker.open,
     openManual: () => {
       setSaved(false);
-      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [], photos: [], notes: [] });
+      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [], notes: [] });
     },
     openMeal: (meal: Meal) => {
       setSaved(true);
-      setDraft({ ...meal, questions: [], photos: [], notes: [] });
+      setDraft({ ...meal, questions: [], notes: [] });
     },
     element: (
       <>
@@ -148,7 +146,7 @@ export function useMealSheet(day: string) {
             draft={draft}
             saved={saved}
             onClose={close}
-            onAgain={(next) => void analyze([...draft.photos, ...next.photos], [...draft.notes, ...removedNote(draft, next.items), ...next.notes], { draft, name: next.name, items: next.items })}
+            onAgain={(next) => draft.photo && void analyze(draft.photo, [...draft.notes, ...removedNote(draft, next.items), ...next.notes], { draft, name: next.name, items: next.items })}
             onDelete={() => {
               removeDoc("meal", draft.id);
               toast("Comida borrada");
@@ -161,7 +159,7 @@ export function useMealSheet(day: string) {
   };
 }
 
-function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (next: { photos: Photo[]; notes: string[]; name: string; items: DraftItem[] }) => void; onDelete: () => void }) {
+function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (next: { notes: string[]; name: string; items: DraftItem[] }) => void; onDelete: () => void }) {
   const { saveMeal } = useTraining();
   const toast = useToast();
   const [name, setName] = useState(draft.name);
@@ -171,12 +169,6 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
   const [adding, setAdding] = useState(draft.items.length === 0);
   const totals = mealTotals([{ ...draft, items }]);
   const range = items.some((item) => item.gramsMin !== undefined) ? plateRange(items) : null;
-  const again = (next: { photos?: Photo[]; notes?: string[] }) => onAgain({ photos: next.photos ?? [], notes: next.notes ?? [], name: name.trim() || draft.name, items });
-  const side = usePhotoPicker((file) => {
-    photoToBase64(file)
-      .then((photo) => again({ photos: [photo], notes: answers() }))
-      .catch((error: Error) => toast(error.message, "error"));
-  });
   const answers = () => [...draft.questions.flatMap((question) => (picked[question.text] ? [`${question.text} ${picked[question.text]}`] : [])), ...(note.trim() ? [note.trim()] : [])];
   const update = (index: number, next: DraftItem) => setItems((current) => current.map((item, position) => (position === index ? next : item)));
 
@@ -209,9 +201,9 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
       >
         <div className="grid grid-cols-1 gap-6 pt-1">
           <section>
-            {draft.photos[0] ? (
+            {draft.photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.photos[0].preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
+              <img src={draft.photo.preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
             ) : (
               <MealImage names={items.length > 0 ? mealPictures({ name, items }) : ["plato-vacio"]} className="mb-4 h-[190px]" />
             )}
@@ -231,7 +223,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
             </div>
           </section>
 
-          {draft.photos.length > 0 ? (
+          {draft.photo ? (
             <section className="grid grid-cols-1 gap-4 rounded-card bg-tint-soft p-4">
               <p className="text-headline font-semibold">Para afinar el cálculo</p>
               {draft.questions.map((question) => (
@@ -264,15 +256,9 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
                 aria-label="Dato para afinar"
                 className="h-12 w-full min-w-0 rounded-full bg-fill-3 px-4 text-body outline-none placeholder:text-label-3"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <Button className="px-2" variant="gray" disabled={draft.photos.length >= MAX_PHOTOS} onClick={side.open}>
-                  Foto de costado
-                </Button>
-                <Button className="px-2" disabled={answers().length === 0} onClick={() => again({ notes: answers() })}>
-                  Recalcular
-                </Button>
-              </div>
-              {side.element}
+              <Button block disabled={answers().length === 0} onClick={() => onAgain({ notes: answers(), name: name.trim() || draft.name, items })}>
+                Recalcular
+              </Button>
             </section>
           ) : null}
 

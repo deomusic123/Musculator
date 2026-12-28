@@ -8,11 +8,13 @@ import {
   appStateSchema,
   emptyProfile,
   profileSchema,
+  remindersSchema,
   type AppState,
   type DayLog,
   type Machine,
   type Meal,
   type Profile,
+  type Reminders,
   type Routine,
   type WorkoutRecord,
 } from "@musculator/contracts";
@@ -55,6 +57,10 @@ function open() {
     CREATE TABLE IF NOT EXISTS docs (user TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (user, kind, id));
     CREATE INDEX IF NOT EXISTS docs_user_at ON docs (user, kind, at);
     CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY, user TEXT NOT NULL, at TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS devices (endpoint TEXT PRIMARY KEY, user TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, zone TEXT NOT NULL, at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS devices_user ON devices (user);
+    CREATE TABLE IF NOT EXISTS reminder_state (user TEXT PRIMARY KEY, body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ai_usage (id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, usd REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS foods (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kcal REAL, protein REAL, carbs REAL, fat REAL, fiber REAL);
   `);
@@ -113,7 +119,7 @@ export function createUser(email: string, password: string): User | null {
 
 /* ------------------------------------------------------------ Documentos */
 
-type Kind = "workout" | "meal" | "day" | "machine" | "routine" | "profile";
+type Kind = "workout" | "meal" | "day" | "machine" | "routine" | "profile" | "reminders";
 
 function list<T>(user: string, kind: Kind) {
   return (db().prepare("SELECT body FROM docs WHERE user = ? AND kind = ? ORDER BY at DESC").all(user, kind) as { body: string }[]).map((row) => JSON.parse(row.body) as T);
@@ -136,6 +142,32 @@ export const saveMachine = (user: string, value: Machine) => put(user, "machine"
 export const saveRoutine = (user: string, value: Routine) => put(user, "routine", value.id, value.createdAt, value);
 export const saveProfile = (user: string, value: Profile) => put(user, "profile", "yo", "0", value);
 
+export const saveReminders = (user: string, value: Reminders) => put(user, "reminders", "yo", "0", value);
+
+export function getReminders(user: string): { profile: Profile; reminders: Reminders | null } {
+  const stored = remindersSchema.safeParse(list<unknown>(user, "reminders")[0]);
+
+  return { profile: getProfile(user), reminders: stored.success ? stored.data : null };
+}
+
+/** Lo que miran los avisos: solo los ultimos dias, porque se lee cada minuto. */
+export function getRecent(user: string, days: number) {
+  const from = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const since = <T>(kind: Kind) => (db().prepare("SELECT body FROM docs WHERE user = ? AND kind = ? AND at >= ? ORDER BY at DESC").all(user, kind, from) as { body: string }[]).map((row) => JSON.parse(row.body) as T);
+
+  return { ...getReminders(user), workouts: since<WorkoutRecord>("workout"), meals: since<Meal>("meal"), days: since<DayLog>("day") };
+}
+
+export function getSetting<T>(key: string): T | null {
+  const row = db().prepare("SELECT body FROM settings WHERE key = ?").get(key) as { body: string } | undefined;
+
+  return row ? (JSON.parse(row.body) as T) : null;
+}
+
+export function setSetting(key: string, value: unknown) {
+  db().prepare("INSERT INTO settings (key, body) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET body = excluded.body").run(key, JSON.stringify(value));
+}
+
 export function getProfile(user: string): Profile {
   const stored = profileSchema.safeParse({ ...emptyProfile, ...list<Partial<Profile>>(user, "profile")[0] });
 
@@ -157,6 +189,7 @@ export function getState(user: User): AppState {
   return appStateSchema.parse({
     account: { email: user.email },
     ...getData(user.id),
+    reminders: getReminders(user.id).reminders,
     ai: { enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentUsd: monthSpend(), limitUsd: monthLimit() },
   });
 }

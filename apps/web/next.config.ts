@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@musculator/contracts", "@musculator/domain"],
+  // Se cargan tal cual en el servidor, sin empaquetar.
+  serverExternalPackages: ["web-push"],
   async redirects() {
     return [
       // Legacy routes from the previous shell, kept so old links and installed shortcuts still work.
