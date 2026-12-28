@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
 import { createBrowserSupabaseClient } from "@/lib/platform/supabase-browser";
 
 interface SignInFormProps {
@@ -11,24 +12,22 @@ interface SignInFormProps {
 export function SignInForm({ enabled }: SignInFormProps) {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const nextParam = searchParams.get("next");
+  const nextPath = nextParam && nextParam.startsWith("/") ? nextParam : "/";
 
-  const nextPath = nextParam && nextParam.startsWith("/") ? nextParam : "/dashboard";
-
-  const handleSubmit = async (formData: FormData) => {
+  const handleSubmit = (formData: FormData) => {
     const submittedEmail = String(formData.get("email") ?? "").trim();
 
-    setMessage(null);
     setError(null);
 
     startTransition(async () => {
       const supabase = createBrowserSupabaseClient();
 
       if (!supabase) {
-        setError("Faltan las variables publicas de Supabase en apps/web/.env.local.");
+        setError("Falta configurar Supabase en apps/web/.env.local.");
         return;
       }
 
@@ -37,9 +36,7 @@ export function SignInForm({ enabled }: SignInFormProps) {
 
       const { error: authError } = await supabase.auth.signInWithOtp({
         email: submittedEmail,
-        options: {
-          emailRedirectTo: callbackUrl.toString(),
-        },
+        options: { emailRedirectTo: callbackUrl.toString() },
       });
 
       if (authError) {
@@ -48,51 +45,57 @@ export function SignInForm({ enabled }: SignInFormProps) {
       }
 
       setEmail("");
-      setMessage("Te envie un magic link por email. Abri ese enlace para completar la sesion.");
+      setSentTo(submittedEmail);
     });
   };
 
+  if (sentTo) {
+    return (
+      <div className="rounded-card bg-grouped-2 p-5 text-center shadow-card">
+        <p className="text-headline font-semibold">Revisá tu correo</p>
+        <p className="mt-1 text-subhead text-label-2">
+          Te enviamos un enlace a <span className="font-semibold text-label">{sentTo}</span>. Abrilo en este dispositivo para entrar.
+        </p>
+        <button type="button" onClick={() => setSentTo(null)} className="pressable mt-4 text-body text-tint">
+          Usar otro email
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form action={handleSubmit} className="grid gap-4">
-      <label className="grid gap-2 text-sm text-[var(--muted)]">
-        Email
+      <div className="overflow-hidden rounded-group bg-grouped-2 shadow-card">
+        <label htmlFor="email" className="sr-only">
+          Email
+        </label>
         <input
+          id="email"
           type="email"
           name="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           placeholder="tu@email.com"
-          className="rounded-2xl border border-[var(--border)] bg-white/80 px-4 py-3 text-base text-[var(--ink)] outline-none transition focus:border-slate-900"
+          className="h-[52px] w-full bg-transparent px-4 text-body text-label outline-none placeholder:text-label-3 disabled:opacity-50"
           disabled={!enabled || isPending}
           required
         />
-      </label>
+      </div>
 
-      <button
-        type="submit"
-        disabled={!enabled || isPending}
-        className="inline-flex items-center justify-center rounded-full bg-slate-950 px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-400"
-      >
-        {isPending ? "Enviando magic link..." : "Entrar con magic link"}
-      </button>
+      <Button type="submit" size="lg" block disabled={!enabled || isPending || email.trim().length < 5}>
+        {isPending ? "Enviando…" : "Continuar con email"}
+      </Button>
 
       {!enabled ? (
-        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Antes de autenticar, carga las variables publicas de Supabase y configura el callback URL.
+        <p className="text-center text-footnote text-label-2">
+          El inicio de sesión se habilita cuando configurás las variables públicas de Supabase.
         </p>
       ) : null}
 
-      {message ? (
-        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {message}
-        </p>
-      ) : null}
-
-      {error ? (
-        <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-          {error}
-        </p>
-      ) : null}
+      {error ? <p className="text-center text-footnote text-ios-red">{error}</p> : null}
     </form>
   );
 }

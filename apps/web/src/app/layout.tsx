@@ -1,39 +1,51 @@
-import type { Metadata } from "next";
-import { Source_Sans_3, Space_Grotesk } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
-import { GlobalOverlayProvider } from "@/components/overlays/global-overlay-provider";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
-const headingFont = Space_Grotesk({
+/* SF Pro is used on Apple devices through the system font stack; Inter is the fallback elsewhere. */
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-heading",
-});
-
-const bodyFont = Source_Sans_3({
-  subsets: ["latin"],
-  variable: "--font-body",
+  variable: "--font-inter",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Musculator",
-  description:
-    "Base platform for precision nutrition, biomechanical training logs and readiness analytics.",
+  title: {
+    default: "Musculator",
+    template: "%s · Musculator",
+  },
+  description: "Entrenamiento, readiness y progreso de tus atletas, en una app.",
+  applicationName: "Musculator",
   manifest: "/manifest.webmanifest",
-  themeColor: "#0F172A",
   appleWebApp: {
     capable: true,
     title: "Musculator",
     statusBarStyle: "black-translucent",
   },
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="es" className={`${headingFont.variable} ${bodyFont.variable}`}>
+    <html lang="es" className={inter.variable}>
       <body>
         <RegisterServiceWorker />
-        <GlobalOverlayProvider>{children}</GlobalOverlayProvider>
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

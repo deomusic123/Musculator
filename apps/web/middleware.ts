@@ -6,5 +6,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  // Refresh the Supabase session cookie on app pages (not on static assets or API calls).
+  matcher: ["/", "/train", "/progress", "/nutrition", "/live", "/sign-in"],
 };

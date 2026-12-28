@@ -1,39 +1,354 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------------------
+   Musculator design system — iOS Human Interface tokens.
+   Semantic colors follow UIKit naming so components read like native code:
+   label / secondary-label, system-background, grouped backgrounds, fills,
+   separators and a single brand tint. Light and dark follow the OS setting.
+--------------------------------------------------------------------------- */
+
 :root {
-  --background: #f7f1e5;
-  --surface: rgba(255, 252, 246, 0.8);
-  --surface-strong: rgba(255, 248, 237, 0.94);
-  --ink: #13232c;
-  --muted: #5f6f77;
-  --border: rgba(19, 35, 44, 0.12);
+  color-scheme: light dark;
+
+  --tint: #0a8f5a;
+  --tint-contrast: #ffffff;
+  --tint-soft: rgba(10, 143, 90, 0.12);
+
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.6);
+  --label-3: rgba(60, 60, 67, 0.3);
+  --label-4: rgba(60, 60, 67, 0.18);
+
+  --bg: #ffffff;
+  --bg-2: #f2f2f7;
+  --bg-3: #ffffff;
+  --bg-grouped: #f2f2f7;
+  --bg-grouped-2: #ffffff;
+  --bg-grouped-3: #f2f2f7;
+  --bg-elevated: #ffffff;
+
+  --fill: rgba(120, 120, 128, 0.2);
+  --fill-2: rgba(120, 120, 128, 0.16);
+  --fill-3: rgba(118, 118, 128, 0.12);
+  --fill-4: rgba(116, 116, 128, 0.08);
+
+  --separator: rgba(60, 60, 67, 0.29);
+  --separator-opaque: #c6c6c8;
+
+  --material: rgba(249, 249, 249, 0.78);
+  --material-thick: rgba(249, 249, 249, 0.92);
+
+  --red: #ff3b30;
+  --orange: #ff9500;
+  --yellow: #ffcc00;
+  --green: #34c759;
+  --mint: #00c7be;
+  --teal: #30b0c7;
+  --cyan: #32ade6;
+  --blue: #007aff;
+  --indigo: #5856d6;
+  --purple: #af52de;
+  --pink: #ff2d55;
+  --gray: #8e8e93;
+
+  /* Apple Fitness ring palette, used for the three daily rings. */
+  --ring-readiness: #00c46a;
+  --ring-volume: #fa114f;
+  --ring-energy: #00b8d9;
+
+  --segment-thumb: #ffffff;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --shadow-float: 0 10px 40px rgba(0, 0, 0, 0.16);
 }
 
-* {
-  box-sizing: border-box;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tint: #3ddc97;
+    --tint-contrast: #00180d;
+    --tint-soft: rgba(61, 220, 151, 0.16);
+
+    --label: #ffffff;
+    --label-2: rgba(235, 235, 245, 0.6);
+    --label-3: rgba(235, 235, 245, 0.3);
+    --label-4: rgba(235, 235, 245, 0.16);
+
+    --bg: #000000;
+    --bg-2: #1c1c1e;
+    --bg-3: #2c2c2e;
+    --bg-grouped: #000000;
+    --bg-grouped-2: #1c1c1e;
+    --bg-grouped-3: #2c2c2e;
+    --bg-elevated: #1c1c1e;
+
+    --fill: rgba(120, 120, 128, 0.36);
+    --fill-2: rgba(120, 120, 128, 0.32);
+    --fill-3: rgba(118, 118, 128, 0.24);
+    --fill-4: rgba(118, 118, 128, 0.18);
+
+    --separator: rgba(84, 84, 88, 0.6);
+    --separator-opaque: #38383a;
+
+    --material: rgba(22, 22, 24, 0.72);
+    --material-thick: rgba(22, 22, 24, 0.9);
+
+    --red: #ff453a;
+    --orange: #ff9f0a;
+    --yellow: #ffd60a;
+    --green: #30d158;
+    --mint: #63e6e2;
+    --teal: #40c8e0;
+    --cyan: #64d2ff;
+    --blue: #0a84ff;
+    --indigo: #5e5ce6;
+    --purple: #bf5af2;
+    --pink: #ff375f;
+    --gray: #8e8e93;
+
+    --ring-readiness: #a6ff00;
+    --ring-volume: #fa114f;
+    --ring-energy: #00f0ff;
+
+    --segment-thumb: #636366;
+    --shadow-card: none;
+    --shadow-float: 0 10px 40px rgba(0, 0, 0, 0.6);
+  }
 }
 
-html {
-  min-height: 100%;
-  background:
-    radial-gradient(circle at 12% 12%, rgba(216, 98, 43, 0.16), transparent 0 26%),
-    radial-gradient(circle at 84% 18%, rgba(23, 125, 102, 0.18), transparent 0 24%),
-    linear-gradient(180deg, #fbf8f1 0%, #efe8db 100%);
+/* Live mode is always dark, like the Workout app. */
+.theme-dark {
+  color-scheme: dark;
+  --tint: #3ddc97;
+  --tint-contrast: #00180d;
+  --tint-soft: rgba(61, 220, 151, 0.16);
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.6);
+  --label-3: rgba(235, 235, 245, 0.3);
+  --label-4: rgba(235, 235, 245, 0.16);
+  --bg: #000000;
+  --bg-2: #1c1c1e;
+  --bg-3: #2c2c2e;
+  --bg-grouped: #000000;
+  --bg-grouped-2: #1c1c1e;
+  --bg-grouped-3: #2c2c2e;
+  --bg-elevated: #1c1c1e;
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.32);
+  --fill-3: rgba(118, 118, 128, 0.24);
+  --fill-4: rgba(118, 118, 128, 0.18);
+  --separator: rgba(84, 84, 88, 0.6);
+  --separator-opaque: #38383a;
+  --material: rgba(22, 22, 24, 0.72);
+  --material-thick: rgba(22, 22, 24, 0.9);
+  --red: #ff453a;
+  --orange: #ff9f0a;
+  --green: #30d158;
+  --blue: #0a84ff;
+  --ring-readiness: #a6ff00;
+  --ring-volume: #fa114f;
+  --ring-energy: #00f0ff;
+  --segment-thumb: #636366;
+  --shadow-card: none;
 }
 
-body {
-  min-height: 100vh;
-  color: var(--ink);
-  font-family: var(--font-body), sans-serif;
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, var(--font-inter), system-ui, sans-serif;
+
+  --color-tint: var(--tint);
+  --color-tint-contrast: var(--tint-contrast);
+  --color-tint-soft: var(--tint-soft);
+  --color-label: var(--label);
+  --color-label-2: var(--label-2);
+  --color-label-3: var(--label-3);
+  --color-label-4: var(--label-4);
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-grouped: var(--bg-grouped);
+  --color-grouped-2: var(--bg-grouped-2);
+  --color-grouped-3: var(--bg-grouped-3);
+  --color-elevated: var(--bg-elevated);
+  --color-fill: var(--fill);
+  --color-fill-2: var(--fill-2);
+  --color-fill-3: var(--fill-3);
+  --color-fill-4: var(--fill-4);
+  --color-separator: var(--separator);
+  --color-separator-opaque: var(--separator-opaque);
+  --color-material: var(--material);
+  --color-material-thick: var(--material-thick);
+  --color-ios-red: var(--red);
+  --color-ios-orange: var(--orange);
+  --color-ios-yellow: var(--yellow);
+  --color-ios-green: var(--green);
+  --color-ios-mint: var(--mint);
+  --color-ios-teal: var(--teal);
+  --color-ios-cyan: var(--cyan);
+  --color-ios-blue: var(--blue);
+  --color-ios-indigo: var(--indigo);
+  --color-ios-purple: var(--purple);
+  --color-ios-pink: var(--pink);
+  --color-ios-gray: var(--gray);
+  --color-ring-readiness: var(--ring-readiness);
+  --color-ring-volume: var(--ring-volume);
+  --color-ring-energy: var(--ring-energy);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
 }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font-heading), sans-serif;
+/* iOS Dynamic Type scale (default "Large" size). */
+@theme {
+  --text-large-title: 34px;
+  --text-large-title--line-height: 41px;
+  --text-large-title--letter-spacing: 0.012em;
+  --text-title1: 28px;
+  --text-title1--line-height: 34px;
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title3: 20px;
+  --text-title3--line-height: 25px;
+  --text-headline: 17px;
+  --text-headline--line-height: 22px;
+  --text-body: 17px;
+  --text-body--line-height: 22px;
+  --text-callout: 16px;
+  --text-callout--line-height: 21px;
+  --text-subhead: 15px;
+  --text-subhead--line-height: 20px;
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-caption1: 12px;
+  --text-caption1--line-height: 16px;
+  --text-caption2: 11px;
+  --text-caption2--line-height: 13px;
+
+  --radius-card: 22px;
+  --radius-group: 12px;
+
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-::selection {
-  background: rgba(23, 125, 102, 0.22);
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--bg-grouped);
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--bg-grouped);
+    color: var(--label);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 22px;
+    letter-spacing: -0.022em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  [role="button"],
+  a {
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  /* Inputs at 16px+ stop iOS Safari from zooming on focus. */
+  input,
+  textarea,
+  select {
+    font-size: 17px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--tint);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--tint-soft);
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility material {
+  background: var(--material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@utility material-thick {
+  background: var(--material-thick);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  backdrop-filter: saturate(180%) blur(30px);
+}
+
+@utility hairline-b {
+  box-shadow: inset 0 -0.5px 0 var(--separator);
+}
+
+@utility hairline-t {
+  box-shadow: inset 0 0.5px 0 var(--separator);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pressable {
+  transition:
+    transform 160ms var(--ease-ios),
+    opacity 160ms var(--ease-ios),
+    background-color 160ms var(--ease-ios);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+    opacity: 0.85;
+  }
+}
+
+@utility row-press {
+  &:active {
+    background: var(--fill-3);
+  }
+}
+
+@utility numeric {
+  font-family: var(--font-rounded);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Inset separator between grouped-list rows (none after the last row). */
+.group-row:not(:last-child) > .row-body {
+  box-shadow: inset 0 -0.5px 0 var(--separator);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

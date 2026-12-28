@@ -1,87 +1,42 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignInForm } from "@/components/auth/sign-in-form";
-import { SiteHeader } from "@/components/navigation/site-header";
-import { getSetupChecklist } from "@/lib/platform/setup";
+import { IconChevronLeft } from "@/components/ui/icons";
 import { getSessionState } from "@/lib/platform/supabase-server";
+
+export const metadata: Metadata = { title: "Iniciar sesión" };
 
 export default async function SignInPage() {
   const session = await getSessionState();
 
   if (session.user) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
-  const checklist = getSetupChecklist();
-
   return (
-    <main className="min-h-screen px-6 py-8 lg:px-10 lg:py-10">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        <SiteHeader />
+    <main className="mx-auto flex min-h-dvh max-w-[440px] flex-col px-5 pt-[calc(env(safe-area-inset-top)+8px)] pb-[calc(env(safe-area-inset-bottom)+24px)]">
+      <Link href="/" className="pressable -ml-2 flex h-11 w-fit items-center gap-0.5 text-body text-tint">
+        <IconChevronLeft size={22} strokeWidth={2.4} />
+        Volver
+      </Link>
 
-        <section className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
-          <article className="rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] p-8">
-            <p className="text-sm uppercase tracking-[0.24em] text-[var(--muted)]">Auth entrypoint</p>
-            <h1 className="mt-3 text-4xl font-semibold leading-tight">
-              Sign-in por magic link con Supabase SSR.
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-7 text-[var(--muted)]">
-              La sesion se resuelve con cookies, callback dedicado y middleware sobre las rutas protegidas. Si faltan variables, esta pantalla queda en modo setup en lugar de romper.
+      <div className="flex flex-1 flex-col justify-center gap-8 py-8">
+        <div className="flex flex-col items-center gap-4 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/icon.svg" alt="" width={84} height={84} className="rounded-[20px] shadow-card" />
+          <div>
+            <h1 className="text-title1 font-bold">Musculator</h1>
+            <p className="mt-1 text-subhead text-label-2">
+              Entrá con tu email para sincronizar atletas e historial entre dispositivos.
             </p>
+          </div>
+        </div>
 
-            <div className="mt-6">
-              <Suspense
-                fallback={
-                  <div className="rounded-2xl border border-[var(--border)] bg-white/70 px-4 py-3 text-sm text-[var(--muted)]">
-                    Cargando estado de autenticacion...
-                  </div>
-                }
-              >
-                <SignInForm enabled={session.configured} />
-              </Suspense>
-            </div>
-          </article>
-
-          <article className="rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] p-8">
-            <p className="text-sm uppercase tracking-[0.24em] text-[var(--muted)]">Checklist</p>
-            <div className="mt-5 grid gap-3">
-              {checklist.map((item) => (
-                <div
-                  key={item.key}
-                  className="rounded-[1.25rem] border border-[var(--border)] bg-white/70 px-4 py-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="font-medium text-[var(--ink)]">{item.label}</p>
-                      <p className="text-sm text-[var(--muted)]">{item.scope}</p>
-                    </div>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${
-                        item.ready
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {item.ready ? "ok" : "pendiente"}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <p className="mt-6 text-sm leading-7 text-[var(--muted)]">
-              Cuando completes las variables publicas y el callback URL, este flujo ya queda listo para entrar y proteger el dashboard.
-            </p>
-
-            <Link
-              href="/"
-              className="mt-6 inline-flex items-center justify-center rounded-full border border-[var(--border)] bg-white/70 px-4 py-2 text-sm font-medium text-[var(--ink)] transition hover:bg-white"
-            >
-              Volver a la arquitectura
-            </Link>
-          </article>
-        </section>
+        <Suspense fallback={<div className="h-[140px]" />}>
+          <SignInForm enabled={session.configured} />
+        </Suspense>
       </div>
     </main>
   );

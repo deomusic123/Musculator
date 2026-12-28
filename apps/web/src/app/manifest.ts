@@ -2,21 +2,27 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Musculator",
     short_name: "Musculator",
-    description: "Athlete OS para entrenamiento, telemetria y sesiones live de musculacion.",
+    description: "Entrenamiento, readiness y progreso de tus atletas.",
+    lang: "es",
     start_url: "/",
+    scope: "/",
     display: "standalone",
-    orientation: "portrait-primary",
-    background_color: "#0F172A",
-    theme_color: "#0F172A",
+    orientation: "portrait",
+    background_color: "#000000",
+    theme_color: "#000000",
+    categories: ["health", "fitness", "sports"],
     icons: [
-      {
-        src: "/icons/icon.svg",
-        sizes: "any",
-        type: "image/svg+xml",
-        purpose: "maskable",
-      },
+      { src: "/app-icon/192", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/app-icon/512", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/app-icon/512", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    ],
+    shortcuts: [
+      { name: "Empezar entrenamiento", short_name: "Entrenar", url: "/live" },
+      { name: "Progreso", url: "/progress" },
     ],
   };
 }

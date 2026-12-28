@@ -33,48 +33,42 @@ Documento de contexto operativo para continuar el proyecto en cualquier PC sin p
 - web/lib: adaptadores de entorno y persistencia.
 - app/api: endpoints para clientes, sesiones e ingesta.
 
-## 3) UX y Navegación (Implementado)
+## 3) UX y Navegación (rework iOS, dic 2026)
 
-### Shell móvil estilo app
+### Principios
 
-- Contenedor principal mobile-first con altura de viewport y scroll interno.
-- Cambio de panel por estado local (SPA) en lugar de navegación de ruta para el flujo diario.
-- Barra inferior móvil dedicada en:
-    - Perfil
-    - Lab
-    - Nutricion
-    - Boton Live
+- PWA estilo iOS: tokens HIG (colores semánticos claro/oscuro, escala Dynamic Type, materiales translúcidos), SF Pro en Apple con fallback Inter.
+- Una sola fuente de verdad: `lib/store/training-store.tsx` (atletas, historial, plan, entrenamiento en curso). Persiste plan y sesión live en localStorage.
+- Cada dato se muestra en un solo lugar (antes readiness, recomendaciones y balance de vectores se repetían en 3-4 vistas).
 
-### Vistas
+### Navegación
 
-- Nivel 1 (tabs): Perfil, Lab, Nutricion.
-- Clientes: vista dedicada de ABM, separada del perfil.
-- Live: experiencia inmersiva de ejecución de sesión.
+- Tab bar inferior (rutas reales, back del navegador funciona): Hoy `/`, Entrenar `/train`, Progreso `/progress`, Nutrición `/nutrition`.
+- Atletas, cuenta y diagnóstico de integraciones: hoja que se abre desde el avatar (arriba a la derecha) en cualquier tab.
+- Live `/live`: pantalla completa, siempre oscura. Minimizable: queda una barra "Entrenamiento en curso" sobre la tab bar.
+- Una sola entrada para entrenar: botón "Empezar entrenamiento" → check-in (sueño/carbos/hidratación) → Live. Si ya hay uno en curso, el botón pasa a "Continuar".
 
-### Detalles en overlays
+### Qué vive dónde
 
-- Cards clave abren detalle en sheet/dialog, evitando cambios de página.
-- Sheet adaptado para móvil como bottom sheet (hasta 90% alto).
+- Hoy: anillos (readiness, entrenos/semana, energía), plan del día, sugerencia, constancia semanal, recientes.
+- Entrenar: Plan (ejercicios editables, impacto muscular del plan, balance de estímulos, "Ya lo hice", "Por texto" = ingesta NLP) · Rutinas (templates + protocolos reales del dominio) · Ejercicios (catálogo con ficha biomecánica).
+- Progreso: todo lo basado en historial (constancia 12 semanas, radar 30 días, músculos más trabajados, historial con detalle).
+- Nutrición: energía proyectada vs objetivo, inputs de recuperación, desglose del cálculo.
 
-### Transiciones
+### Live
 
-- AnimatePresence y motion para transición entre paneles internos.
+- Series con check táctil, editor peso/reps/RPE desplegable, descanso con cuenta regresiva (±15 s, saltar), wake lock de pantalla.
+- Al terminar se guardan solo las series marcadas. En modo preview (sin Supabase) se puede entrenar igual; con Supabase se pide atleta al guardar.
 
-## 4) PWA (Base lista)
+### Rutas legacy
 
-### Manifest
+- `/dashboard` → `/`, `/lab/*` → `/train`, `/session/:id` → `/live` (redirects en next.config.ts).
 
-- display: standalone
-- orientation: portrait-primary
-- theme_color: #0F172A
-- background_color: #0F172A
-- icono inicial SVG maskable.
+## 4) PWA
 
-### Service Worker
-
-- Registro de SW en cliente.
-- SW base placeholder (instalación/activación/listener de fetch).
-- Pendiente hardening de estrategia de caché offline.
+- Manifest con íconos PNG 192/512 (+ maskable) generados con `next/og`, apple-touch-icon 180, shortcuts.
+- Service worker (`public/sw.js`): cache-first para assets con hash, network-first con fallback offline para páginas, nunca cachea `/api`. Se registra solo en producción.
+- `viewport-fit=cover` + safe areas; theme-color claro/oscuro.
 
 ## 5) Supabase y Persistencia
 
@@ -105,44 +99,20 @@ Notas:
 
 ## 6) Rutas y Superficies
 
-- /: dashboard principal (TrainingWorkspace).
-- /dashboard: alias a /.
-- /lab/*: superficie administrativa de lab.
-- /session/[id]: ruta de sesión aislada.
+- `/` Hoy · `/train` Entrenar · `/progress` Progreso · `/nutrition` Nutrición · `/live` Entrenamiento en curso · `/sign-in`.
 
 ## 7) Archivos Clave
 
-### App y shell
-
-- apps/web/src/app/layout.tsx
-- apps/web/src/app/(shell)/page.tsx
-- apps/web/src/components/navigation/app-nav.tsx
-
-### Workspace y navegación interna
-
-- apps/web/src/components/training/workspace.tsx
-- apps/web/src/components/training/mobile-tab-bar.tsx
-- apps/web/src/components/overlays/global-overlay-provider.tsx
-
-### PWA
-
-- apps/web/src/app/manifest.ts
-- apps/web/src/components/pwa/register-sw.tsx
-- apps/web/public/sw.js
-- apps/web/public/icons/icon.svg
-
-### Dominio/contratos
-
-- packages/contracts/src/training.ts
-- packages/domain/src/training.ts
-- packages/domain/src/readiness.ts
-
-### Persistencia/API
-
-- apps/web/src/lib/training/persistence.ts
-- apps/web/src/lib/client/persistence.ts
-- apps/web/src/app/api/training/sessions/route.ts
-- apps/web/src/app/api/clients/route.ts
+- Store: apps/web/src/lib/store/training-store.tsx
+- Métricas puras: apps/web/src/lib/training/metrics.ts
+- UI kit iOS: apps/web/src/components/ui/ (list, sheet, controls, button, toast, icons)
+- Shell: apps/web/src/components/shell/ (screen con large title, tab-bar)
+- Pantallas: apps/web/src/components/screens/
+- Hojas de flujo: apps/web/src/components/sheets/
+- Gráficos: apps/web/src/components/charts/
+- Tokens de diseño: apps/web/src/app/globals.css
+- Dominio/contratos: packages/domain, packages/contracts
+- Persistencia/API: apps/web/src/lib/training/persistence.ts, apps/web/src/lib/client/persistence.ts, apps/web/src/app/api/*
 
 ## 8) Flujo de Trabajo Git (Estable para rollback)
 
@@ -185,28 +155,28 @@ Solo web:
 
 - El modo live intenta fullscreen, pero depende de soporte/permisos del navegador.
 - El SW actual es base: sirve para instalación, no para offline robusto.
-- El estado del workspace sigue grande en un solo componente; conviene modularizar por feature slice.
+- Biometría (edad/altura/peso) se infiere de las notas del atleta hasta tener tabla propia.
+- El historial que devuelve la API está limitado a 8 sesiones: constancia y radar ven solo ese recorte.
+- Registro de comidas: no implementado (Nutrición muestra solo la estimación).
 
 ## 12) Próximas Etapas Prioritarias
 
-### Etapa A: PWA hardening
+Hecho en el rework iOS: caché offline + íconos PNG (ex Etapa A, parcial), modularización del workspace (ex Etapa B), catálogo/rutinas/protocolos visibles con datos reales (ex Etapa C, solo lectura), Live unificado con estado persistido (ex Etapa D).
 
-- Estrategia de caché (app shell + assets + fallback offline).
-- Íconos PNG 192/512.
-- Prompt de instalación y control de updates.
+### Etapa A: PWA
 
-### Etapa B: Modularización workspace
+- Prompt de instalación propio y aviso de actualización del service worker.
+- Splash screens iOS (apple-touch-startup-image).
 
-- Extraer perfil/lab/nutricion/live a componentes por dominio.
-- Reducir tamaño de workspace.tsx y mejorar testabilidad.
+### Etapa B: Datos
 
-### Etapa C: Lab real
+- Ficha de atleta persistida (edad, altura, peso) en lugar de parsear notas.
+- Paginación del historial (hoy la API corta en 8 sesiones).
+- ABM de rutinas/protocolos propios (hoy son los del dominio, solo lectura).
 
-- Reemplazar skeletons de /lab por ABM real de templates/protocolos/catálogo.
+### Etapa C: Nutrición
 
-### Etapa D: Live conectado extremo a extremo
-
-- Unificar ruta /session/[id] con estado persistido y acciones de guardado/recuperación en caliente.
+- Registro de comidas real que alimente la energía consumida.
 
 ## 13) Principios de Producto Vigentes
 
