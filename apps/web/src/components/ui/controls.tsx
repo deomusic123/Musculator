@@ -208,7 +208,7 @@ export function FieldRow({
 
   return (
     <div className="group-row flex items-stretch">
-      <div className="row-body ml-4 flex min-h-[56px] flex-1 items-center gap-3 pr-4">
+      <div className="row-body ml-4 flex min-h-[56px] min-w-0 flex-1 items-center gap-3 pr-4">
         <label htmlFor={id} className="w-[30%] shrink-0 text-callout text-label-2">
           {label}
         </label>
@@ -234,7 +234,7 @@ export function TextAreaRow({
 
   return (
     <div className="group-row flex items-stretch">
-      <div className="row-body ml-4 flex flex-1 flex-col gap-1 py-2.5 pr-4">
+      <div className="row-body ml-4 flex min-w-0 flex-1 flex-col gap-1 py-2.5 pr-4">
         <label htmlFor={id} className="sr-only">
           {label}
         </label>

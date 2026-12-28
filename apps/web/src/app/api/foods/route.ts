@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { commonFoods } from "@/lib/server/common-foods";
 import { getFood, searchFoods } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/account";
 import { failure } from "@/lib/server/http";
 
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -13,6 +14,7 @@ const starts = (word: string, typed: string) => [typed, typed.replace(/s$/, ""),
 /** Los de todos los dias, en español. Si no hay ninguno, la tabla completa, que esta en ingles. */
 export async function GET(request: Request) {
   try {
+    await requireUser();
     const query = plain(new URL(request.url).searchParams.get("q") ?? "").trim().slice(0, 80);
     const typed = words(query);
     const common = commonFoods

@@ -1,6 +1,7 @@
 "use client";
 
 import type { Profile } from "@musculator/contracts";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { FieldRow, SegmentedControl, TextAreaRow } from "@/components/ui/controls";
 import { ListRow, ListSection } from "@/components/ui/list";
@@ -24,6 +25,7 @@ const numeric = (text: string, min: number, max: number) => {
 function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, targets, pending, saveProfile, refresh } = useTraining();
   const toast = useToast();
+  const router = useRouter();
   const [profile, setProfile] = useState(data.profile);
   const [birth, setBirth] = useState(profile.birthYear?.toString() ?? "");
   const [height, setHeight] = useState(profile.heightCm?.toString() ?? "");
@@ -75,6 +77,16 @@ function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) 
         }
       >
         <div className="grid gap-6 pt-1">
+          <ListSection footer="Lugar, equipo, salud, descanso y comida. Con eso se arma tu plan.">
+            <ListRow
+              title="Repasar el cuestionario"
+              onClick={() => {
+                onClose();
+                router.push("/bienvenida");
+              }}
+            />
+          </ListSection>
+
           <ListSection header="Tus datos" footer="Se usan para calcular calorías, proteína y agua.">
             <FieldRow label="Nombre" value={profile.name} maxLength={60} placeholder="Opcional" onChange={(event) => patch({ name: event.target.value })} />
             <FieldRow label="Nacimiento" inputMode="numeric" value={birth} placeholder="Año" onChange={(event) => setBirth(event.target.value)} />
@@ -153,6 +165,7 @@ function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) 
             <ListRow title="IA este mes" value={data.ai.enabled ? `USD ${formatNumber(data.ai.spentUsd, 2)} de ${formatNumber(data.ai.limitUsd, 0)}` : "Sin activar"} />
             <ListRow title="Cambios sin enviar" value={pending} {...(pending ? { onClick: () => void refresh(), chevron: false } : {})} />
             <ListRow title="Descargar todos mis datos" chevron={false} onClick={download} />
+            {data.account ? <ListRow title="Cuenta" subtitle={<span className="break-all">{data.account.email}</span>} /> : null}
             <ListRow title="Cerrar sesión" destructive chevron={false} onClick={() => setLeaving(true)} />
           </ListSection>
         </div>

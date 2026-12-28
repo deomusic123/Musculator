@@ -124,12 +124,31 @@ export function weightStep(slug: string) {
 const kg = (value: number) => `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })} kg`;
 const toStep = (value: number, step: number) => Math.max(step, Math.round(value / step) * step);
 
+/** Peso de arranque desde una marca declarada: 10% menos de lo que da la cuenta, 20% si viene de una pausa larga. */
+function firstFromMark(slug: string, low: number, start: Pick<Profile, "marks" | "trainingNow">): Suggestion | null {
+  const mark = start.marks.find((item) => item.slug === slug);
+  const max = mark ? estimateOneRepMax({ reps: mark.reps, weightKg: mark.weightKg, rpe: 10 }) : null;
+  if (!mark || !max) return null;
+  const step = weightStep(slug);
+  const weightKg = Math.max(step, Math.floor(((max / (1 + (low + 2) / 30)) * (start.trainingNow === "pausa_larga" ? 0.8 : 0.9)) / step) * step);
+
+  return {
+    sets: Array.from({ length: 3 }, () => ({ weightKg, reps: low, rpe: 8 })),
+    action: "primera",
+    last: null,
+    reason: `Por tu marca de ${kg(mark.weightKg)} × ${mark.reps}, arrancá con ${kg(weightKg)}. Tienen que sobrarte 2 repeticiones: si no, ajustá.`,
+  };
+}
+
 /** Doble progresion: primero se completan las repeticiones, despues sube el peso. */
-export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now()): Suggestion {
+export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now(), start?: Pick<Profile, "marks" | "trainingNow">): Suggestion {
   const last = exerciseHistory(records, slug).at(-1) ?? null;
   const [low, high] = repRange(slug, goal);
 
   if (!last) {
+    const known = start ? firstFromMark(slug, low, start) : null;
+    if (known) return known;
+
     return { sets: [], action: "primera", last, reason: `Primera vez: elegí un peso con el que hagas entre ${low} y ${high} repeticiones y te sobren 2.` };
   }
 
@@ -307,6 +326,16 @@ export interface NutritionTargets {
 const activityFactor = { baja: 1.4, media: 1.55, alta: 1.75 } as const;
 const goalFactor = { volumen: 1.1, mantenimiento: 1, definicion: 0.82, fuerza: 1.05 } as const;
 
+/** Con menos de 18 años o en embarazo la app no propone comer de menos, aunque el objetivo sea bajar grasa. */
+export function avoidsDeficit(profile: Profile, now = new Date()) {
+  return profile.conditions.includes("embarazo") || (profile.birthYear !== null && now.getFullYear() - profile.birthYear < 18);
+}
+
+/** Peso minimo saludable para la altura: indice de masa corporal de 18,5. */
+export function minHealthyWeight(heightCm: number) {
+  return Math.ceil(18.5 * (heightCm / 100) ** 2);
+}
+
 /** Mifflin-St Jeor por actividad y objetivo. Null si falta un dato del perfil. */
 export function nutritionTargets(profile: Profile, currentWeight: number | null, now = new Date()): NutritionTargets | null {
   const weight = currentWeight ?? profile.weightKg;
@@ -314,9 +343,10 @@ export function nutritionTargets(profile: Profile, currentWeight: number | null,
   const age = now.getFullYear() - profile.birthYear;
   const basal = 10 * weight + 6.25 * profile.heightCm - 5 * age + (profile.sex === "m" ? 5 : -161);
   const maintenance = Math.round((basal * activityFactor[profile.activity]) / 10) * 10;
-  const kcal = Math.round((maintenance * goalFactor[profile.goal]) / 10) * 10;
-  const protein = Math.round(weight * (profile.goal === "definicion" ? 2.2 : 1.8));
-  const fat = Math.round(weight * (profile.goal === "definicion" ? 0.8 : 0.9));
+  const goal = profile.goal === "definicion" && avoidsDeficit(profile, now) ? "mantenimiento" : profile.goal;
+  const kcal = Math.round((maintenance * goalFactor[goal]) / 10) * 10;
+  const protein = Math.round(weight * (goal === "definicion" ? 2.2 : 1.8));
+  const fat = Math.round(weight * (goal === "definicion" ? 0.8 : 0.9));
 
   return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)), waterMl: Math.round((weight * 35) / 100) * 100, maintenance };
 }

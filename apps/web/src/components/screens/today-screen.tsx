@@ -31,7 +31,7 @@ export function TodayScreen() {
   const tips = today ? dailyTips(data, today, readiness, targets) : [];
   const gear = gearFor(session.entries[0]?.slug);
   const muscles = Array.from(new Set(session.entries.map((entry) => muscleLabel[entry.primaryMuscle].split(" ")[0]!))).slice(0, 3);
-  const muscleText = capitalize(muscles.join(", ").replace(/, ([^,]*)$/, " y $1").toLowerCase());
+  const muscleText = capitalize(muscles.join(", ").replace(/, ([^,]*)$/, " y $1").toLowerCase().replace(/ y (?=i)/, " e "));
   const proteinLeft = targets ? Math.round(targets.protein - eaten.protein) : null;
 
   // La fecha depende del telefono: hasta conocerla no se escribe.

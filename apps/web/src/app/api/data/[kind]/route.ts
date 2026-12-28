@@ -1,16 +1,17 @@
 import { dayLogSchema, machineSchema, mealSchema, profileSchema, routineSchema, workoutRecordSchema } from "@musculator/contracts";
 import { NextResponse } from "next/server";
 import { remove, saveDay, saveMachine, saveMeal, saveProfile, saveRoutine, saveWorkout } from "@/lib/server/db";
+import { requireUser } from "@/lib/server/account";
 import { failure } from "@/lib/server/http";
 
 /** Guardar es idempotente: el id lo crea el celular, asi reintentar sin señal no duplica. */
-const save: Record<string, (body: unknown) => void> = {
-  workout: (body) => saveWorkout(workoutRecordSchema.parse(body)),
-  meal: (body) => saveMeal(mealSchema.parse(body)),
-  day: (body) => saveDay(dayLogSchema.parse(body)),
-  machine: (body) => saveMachine(machineSchema.parse(body)),
-  routine: (body) => saveRoutine(routineSchema.parse(body)),
-  profile: (body) => saveProfile(profileSchema.parse(body)),
+const save: Record<string, (user: string, body: unknown) => void> = {
+  workout: (user, body) => saveWorkout(user, workoutRecordSchema.parse(body)),
+  meal: (user, body) => saveMeal(user, mealSchema.parse(body)),
+  day: (user, body) => saveDay(user, dayLogSchema.parse(body)),
+  machine: (user, body) => saveMachine(user, machineSchema.parse(body)),
+  routine: (user, body) => saveRoutine(user, routineSchema.parse(body)),
+  profile: (user, body) => saveProfile(user, profileSchema.parse(body)),
 };
 
 interface Context {
@@ -19,9 +20,10 @@ interface Context {
 
 export async function PUT(request: Request, { params }: Context) {
   try {
+    const user = await requireUser();
     const { kind } = await params;
     if (!Object.hasOwn(save, kind)) return NextResponse.json({ error: "No existe." }, { status: 404 });
-    save[kind]!(await request.json());
+    save[kind]!(user.id, await request.json());
 
     return NextResponse.json({ ok: true });
   } catch (error) {
@@ -31,10 +33,11 @@ export async function PUT(request: Request, { params }: Context) {
 
 export async function DELETE(request: Request, { params }: Context) {
   try {
+    const user = await requireUser();
     const { kind } = await params;
     const id = new URL(request.url).searchParams.get("id");
     if (!id || (kind !== "workout" && kind !== "meal" && kind !== "machine" && kind !== "routine")) return NextResponse.json({ error: "No existe." }, { status: 404 });
-    remove(kind, id);
+    remove(user.id, kind, id);
 
     return NextResponse.json({ ok: true });
   } catch (error) {

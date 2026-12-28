@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyProfile, type WorkoutDraftSet, type WorkoutRecord } from "@musculator/contracts";
+import { emptyProfile, profileSchema, type WorkoutDraftSet, type WorkoutRecord } from "@musculator/contracts";
 import {
   buildDossier, estimateOneRepMax, exerciseCatalog, mealTotals, muscleRecovery, muscleSets, newRecords, nutritionTargets, realReadiness, suggestNext, weightTrend,
   createTrainingTemplateSession, trainingTemplates,
@@ -44,6 +44,25 @@ test("progresion: con pesos chicos nunca queda en cero ni negativo", () => {
 test("progresion: las series de aproximacion no cambian", () => {
   const s = suggestNext([rec(5, "back-squat", [{ reps: 10, weightKg: 40, rpe: 5 }, ...x(3, 10, 100)])], "back-squat", "volumen", NOW);
   assert.equal(s.sets[0]!.weightKg, 40); assert.equal(s.sets[1]!.weightKg, 105);
+});
+test("primera vez: una marca declarada da el peso de arranque, con margen", () => {
+  const start = { ...emptyProfile, marks: [{ slug: "bench-press" as const, weightKg: 100, reps: 5 }] };
+  const s = suggestNext([], "bench-press", "volumen", NOW, start);
+  // 116,7 de maximo, 6 repeticiones con 2 en reserva y 10% menos.
+  assert.deepEqual(s.sets[0], { weightKg: 82.5, reps: 6, rpe: 8 }); assert.equal(s.action, "primera");
+  assert.equal(suggestNext([], "bench-press", "volumen", NOW, { ...start, trainingNow: "pausa_larga" }).sets[0]!.weightKg, 72.5);
+  assert.equal(suggestNext([], "deadlift", "volumen", NOW, start).sets.length, 0);
+  assert.equal(suggestNext([rec(5, "bench-press", x(3, 8, 60))], "bench-press", "volumen", NOW, start).sets[0]!.weightKg, 60);
+});
+test("nutricion: sin deficit con menos de 18 ni en embarazo", () => {
+  const adult = { ...emptyProfile, sex: "f" as const, birthYear: 1995, heightCm: 165, weightKg: 65, goal: "definicion" as const };
+  const at = new Date(NOW);
+  const cut = nutritionTargets(adult, null, at)!; assert.ok(cut.kcal < cut.maintenance);
+  for (const p of [{ ...adult, birthYear: 2010 }, { ...adult, conditions: ["embarazo" as const] }]) { const t = nutritionTargets(p, null, at)!; assert.equal(t.kcal, t.maintenance); }
+});
+test("perfil viejo: sigue siendo valido y pide el cuestionario", () => {
+  const old = { name: "P", sex: null, birthYear: null, heightCm: null, weightKg: null, goal: "volumen", experience: "intermedio", activity: "media", daysPerWeek: 4, injuries: "" };
+  assert.deepEqual(profileSchema.parse(old), { ...emptyProfile, name: "P" });
 });
 test("recuperacion: baja apenas entrenas y vuelve con las horas", () => {
   const at = (days: number) => muscleRecovery([rec(days, "bench-press", x(4, 8, 80, 9))], NOW).find((m) => m.muscle === "pectoral")?.recovered ?? 100;

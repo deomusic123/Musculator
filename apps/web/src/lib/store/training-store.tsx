@@ -237,6 +237,7 @@ type Mutation = { method: "PUT"; kind: DocKind; body: unknown } | { method: "DEL
 const collectionOf: Partial<Record<DocKind, Collection>> = { workout: "workouts", meal: "meals", machine: "machines", routine: "routines" };
 
 const emptyData: AppState = {
+  account: null,
   profile: emptyProfile,
   workouts: [],
   meals: [],
@@ -501,7 +502,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     ({ slug, sets, reps, exact }: PlannedExercise): TrainingSessionEntry => {
       const base = createEntryFromCatalog(slug);
       if (exact?.length) return { ...base, sets: exact };
-      const suggestion = suggestNext(data.workouts, slug, data.profile.goal);
+      const suggestion = suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile);
       const source = suggestion.sets.length > 0 ? suggestion.sets : base.sets;
       const timed = source[0]?.durationMinutes !== undefined;
       const count = sets ?? source.length;
@@ -515,7 +516,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
         }),
       };
     },
-    [data.workouts, data.profile.goal],
+    [data.workouts, data.profile],
   );
 
   const loadPlan = useCallback(
@@ -596,7 +597,7 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     patchSession: (patch) => dispatch({ type: "patch-session", patch }),
     applyTemplate,
     loadPlan,
-    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal),
+    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal, Date.now(), data.profile),
     addExercise: (slug) => dispatch({ type: "add-exercise", entry: buildEntry({ slug }) }),
     removeEntry: (entryIndex) => dispatch({ type: "remove-entry", entryIndex }),
     moveEntry: (entryIndex, direction) => dispatch({ type: "move-entry", entryIndex, direction }),

@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @musculator/web",
     "build": "npm run build --workspace @musculator/web",
-    "test": "tsx --test packages/domain/src/coach.test.ts apps/web/src/lib/ui/objects.test.ts",
+    "test": "tsx --test packages/domain/src/coach.test.ts packages/domain/src/starter.test.ts apps/web/src/lib/ui/objects.test.ts apps/web/src/lib/session.test.ts",
     "lint": "npm run lint --workspace @musculator/web",
     "typecheck": "npm run typecheck --workspace @musculator/contracts && npm run typecheck --workspace @musculator/domain && npm run typecheck --workspace @musculator/web"
   },

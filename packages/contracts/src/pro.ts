@@ -51,6 +51,22 @@ export const dayLogSchema = z.object({
   pain: z.string().max(300).nullable(),
 });
 
+/* Lo que cuenta la persona en el cuestionario inicial. Todo tiene valor por defecto: un perfil viejo sigue sirviendo. */
+export const bodyZoneSchema = z.enum(["pecho", "espalda", "hombros", "brazos", "abdomen", "gluteos", "piernas"]);
+export const trainingAgeSchema = z.enum(["nunca", "menos_6_meses", "hasta_2_anios", "hasta_5_anios", "mas_5_anios"]);
+export const trainingNowSchema = z.enum(["activo", "pausa_corta", "pausa_larga"]);
+export const placeSchema = z.enum(["gimnasio", "gimnasio_chico", "casa", "sin_equipo"]);
+export const homeGearSchema = z.enum(["mancuernas", "barra", "banco", "rack", "poleas", "maquinas", "dominadas", "bandas", "pesa_rusa", "cardio"]);
+export const sportSchema = z.enum(["futbol", "running", "ciclismo", "natacion", "tenis_padel", "basquet_voley", "combate", "yoga_pilates", "otro"]);
+export const conditionSchema = z.enum(["corazon", "dolor_de_pecho", "mareos", "presion_alta", "diabetes", "asma", "cirugia_reciente", "embarazo", "medicacion"]);
+export const injuryAreaSchema = z.enum(["cuello", "hombro", "codo", "muneca", "espalda_alta", "espalda_baja", "cadera", "rodilla", "tobillo"]);
+export const restrictionSchema = z.enum(["sin_gluten", "sin_lactosa", "sin_frutos_secos", "sin_mariscos", "sin_huevo", "sin_cerdo"]);
+export const liftMarkSchema = z.object({
+  slug: z.enum(["bench-press", "back-squat", "deadlift"]),
+  weightKg: z.number().min(1).max(500),
+  reps: z.number().int().min(1).max(12),
+});
+
 export const profileSchema = z.object({
   name: z.string().max(60),
   sex: z.enum(["m", "f"]).nullable(),
@@ -62,6 +78,30 @@ export const profileSchema = z.object({
   activity: z.enum(["baja", "media", "alta"]),
   daysPerWeek: z.number().int().min(1).max(7),
   injuries: z.string().max(400),
+
+  /** Cuando termino el cuestionario inicial. Null = todavia no lo hizo. */
+  onboardedAt: z.string().datetime().nullable().default(null),
+  motivation: z.string().max(300).default(""),
+  targetWeightKg: z.number().min(30).max(300).nullable().default(null),
+  priorities: z.array(bodyZoneSchema).max(3).default([]),
+  trainingAge: trainingAgeSchema.nullable().default(null),
+  trainingNow: trainingNowSchema.nullable().default(null),
+  marks: z.array(liftMarkSchema).max(3).default([]),
+  sessionMinutes: z.number().int().min(15).max(180).nullable().default(null),
+  place: placeSchema.nullable().default(null),
+  homeGear: z.array(homeGearSchema).max(10).default([]),
+  sports: z.array(sportSchema).max(9).default([]),
+  sportDays: z.number().int().min(0).max(7).default(0),
+  avoid: z.string().max(200).default(""),
+  conditions: z.array(conditionSchema).max(9).default([]),
+  /** Si declaro alguna condicion: tiene el visto bueno de un medico para entrenar. */
+  medicalOk: z.boolean().nullable().default(null),
+  injuryAreas: z.array(injuryAreaSchema).max(9).default([]),
+  usualSleep: z.enum(["menos_de_6", "6_a_7", "7_a_8", "mas_de_8"]).nullable().default(null),
+  stress: z.enum(["bajo", "medio", "alto"]).nullable().default(null),
+  diet: z.enum(["de_todo", "vegetariana", "vegana", "otra"]).nullable().default(null),
+  restrictions: z.array(restrictionSchema).max(6).default([]),
+  mealsPerDay: z.number().int().min(1).max(8).nullable().default(null),
 });
 
 export const machineSchema = z.object({
@@ -80,6 +120,7 @@ export const routineSchema = z.object({
 });
 
 export const appStateSchema = z.object({
+  account: z.object({ email: z.string() }).nullable().default(null),
   profile: profileSchema,
   workouts: z.array(workoutRecordSchema),
   meals: z.array(mealSchema),
@@ -110,4 +151,25 @@ export const emptyProfile: Profile = {
   activity: "media",
   daysPerWeek: 4,
   injuries: "",
+  onboardedAt: null,
+  motivation: "",
+  targetWeightKg: null,
+  priorities: [],
+  trainingAge: null,
+  trainingNow: null,
+  marks: [],
+  sessionMinutes: null,
+  place: null,
+  homeGear: [],
+  sports: [],
+  sportDays: 0,
+  avoid: "",
+  conditions: [],
+  medicalOk: null,
+  injuryAreas: [],
+  usualSleep: null,
+  stress: null,
+  diet: null,
+  restrictions: [],
+  mealsPerDay: null,
 };
