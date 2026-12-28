@@ -11,11 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@musculator/contracts": "0.1.0",
     "@musculator/domain": "0.1.0",
     "@radix-ui/react-dialog": "^1.1.15",
-    "@supabase/ssr": "^0.5.2",
-    "@supabase/supabase-js": "^2.49.8",
     "framer-motion": "^12.38.0",
     "next": "^15.3.1",
     "react": "^19.0.0",

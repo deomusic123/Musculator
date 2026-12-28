@@ -1,5 +1,7 @@
 "use client";
 
+import { findExercise, weightStep, type PersonalRecord } from "@musculator/domain";
+import type { WorkoutRecord } from "@musculator/contracts";
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -7,12 +9,13 @@ import { ProgressRing } from "@/components/charts/rings";
 import { ExercisePickerSheet } from "@/components/sheets/exercise-picker";
 import { SetEditor } from "@/components/training/set-editor";
 import { Button } from "@/components/ui/button";
-import { IconCheck, IconChevronDown, IconPlay, IconPlus } from "@/components/ui/icons";
+import { IconCheck, IconChevronDown, IconPlay, IconPlus, IconTrophy } from "@/components/ui/icons";
 import { ActionSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useNow, useTraining } from "@/lib/store/training-store";
-import { describeSets, formatDuration, formatNumber, formatVolume } from "@/lib/training/metrics";
+import { describeSets, formatDuration, formatKg, formatNumber, formatRelativeDay, formatVolume } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
+import { playRestOver, unlockSound } from "@/lib/ui/sound";
 
 function useWakeLock(active: boolean) {
   useEffect(() => {
@@ -61,14 +64,16 @@ export function LiveScreen() {
     startWorkout,
     discardWorkout,
     finishWorkout,
-    isSaving,
-    setAthletesOpen,
+    data,
+    suggestionFor,
+    patchSession,
   } = useTraining();
   const now = useNow(Boolean(live), 500);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [summary, setSummary] = useState<{ record: WorkoutRecord; records: PersonalRecord[] } | null>(null);
   const restWasRunning = useRef(false);
 
   useWakeLock(Boolean(live));
@@ -79,6 +84,7 @@ export function LiveScreen() {
   useEffect(() => {
     if (restWasRunning.current && !resting && live?.restEndsAt) {
       haptic([60, 40, 60]);
+      playRestOver();
       setRest(null);
     }
 
@@ -87,6 +93,10 @@ export function LiveScreen() {
 
   if (!hydrated) {
     return <div className="theme-dark min-h-dvh bg-black" />;
+  }
+
+  if (summary) {
+    return <Summary {...summary} onClose={() => router.replace("/")} />;
   }
 
   if (!live) {
@@ -104,7 +114,14 @@ export function LiveScreen() {
             {totals.exercises} ejercicios · {totals.sets} series · {formatVolume(totals.volume)}
           </p>
         </div>
-        <Button size="lg" block onClick={startWorkout}>
+        <Button
+          size="lg"
+          block
+          onClick={() => {
+            unlockSound();
+            startWorkout();
+          }}
+        >
           Empezar
         </Button>
       </div>
@@ -123,17 +140,15 @@ export function LiveScreen() {
   );
   const currentEntry = session.entries.findIndex((entry, entryIndex) => entry.sets.some((_, setIndex) => !completed[entryIndex]?.[setIndex]));
 
-  const finish = async () => {
-    const result = await finishWorkout();
+  const finish = () => {
+    const result = finishWorkout();
 
-    if (result === "empty") {
+    if (result.status === "empty") {
       toast("Marcá al menos una serie como hecha", "error");
-    } else if (result === "needs-athlete") {
-      toast("Elegí un atleta para guardar", "info");
-      setAthletesOpen(true);
-    } else if (result === "saved" || result === "preview") {
-      router.replace("/");
+      return;
     }
+    window.scrollTo({ top: 0 });
+    setSummary(result);
   };
 
   return (
@@ -155,10 +170,9 @@ export function LiveScreen() {
           <button
             type="button"
             onClick={() => setFinishOpen(true)}
-            disabled={isSaving}
             className="pressable rounded-full bg-tint px-4 py-1.5 text-subhead font-semibold text-tint-contrast disabled:opacity-50"
           >
-            {isSaving ? "Guardando…" : "Terminar"}
+            Terminar
           </button>
         </div>
       </header>
@@ -178,6 +192,9 @@ export function LiveScreen() {
           const done = flags.filter(Boolean).length;
           const isCurrent = entryIndex === currentEntry;
           const isDone = done === entry.sets.length;
+          const suggestion = suggestionFor(entry.slug);
+          const machine = data.machines.find((item) => item.settings && item.slugs.includes(entry.slug));
+          const last = suggestion.last;
 
           return (
             <section
@@ -205,6 +222,21 @@ export function LiveScreen() {
                 </span>
               </div>
 
+              <div className="mx-4 mb-2 grid gap-1 rounded-[12px] bg-fill-4 px-3 py-2 text-footnote text-label-2">
+                {last ? (
+                  <p>
+                    <span className="font-semibold text-label">Última vez</span> ({formatRelativeDay(last.at).toLowerCase()}):{" "}
+                    {last.sets.map((set) => (set.durationMinutes ? `${formatNumber(set.durationMinutes)} min` : `${formatKg(set.weightKg ?? 0)}×${set.reps ?? 0}`)).join(", ")}
+                  </p>
+                ) : null}
+                <p>{suggestion.reason}</p>
+                {machine ? (
+                  <p>
+                    <span className="font-semibold text-label">{machine.name}:</span> {machine.settings}
+                  </p>
+                ) : null}
+              </div>
+
               <ul>
                 {entry.sets.map((set, setIndex) => {
                   const key = `${entryIndex}-${setIndex}`;
@@ -220,6 +252,7 @@ export function LiveScreen() {
                           aria-pressed={isComplete}
                           onClick={() => {
                             haptic(isComplete ? 6 : 14);
+                            unlockSound();
                             toggleSet(entryIndex, setIndex);
                             if (!isComplete && isOpen) setExpanded(null);
                           }}
@@ -243,7 +276,9 @@ export function LiveScreen() {
                             <span className="numeric block text-title3 font-bold">
                               {set.durationMinutes
                                 ? `${formatNumber(set.durationMinutes)} min`
-                                : `${formatNumber(set.weightKg ?? 0)} kg × ${set.reps ?? 0}`}
+                                : !set.weightKg && findExercise(entry.slug)?.equipment !== "Peso corporal"
+                                  ? `Elegí peso × ${set.reps ?? 0}`
+                                  : `${formatKg(set.weightKg ?? 0)} kg × ${set.reps ?? 0}`}
                             </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
@@ -270,7 +305,7 @@ export function LiveScreen() {
                             className="overflow-hidden"
                           >
                             <div className="pt-1 pb-4">
-                              <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} />
+                              <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
                             </div>
                           </motion.div>
                         ) : null}
@@ -295,6 +330,16 @@ export function LiveScreen() {
         <Button variant="gray" size="lg" block icon={<IconPlus size={18} strokeWidth={2.4} />} onClick={() => setPickerOpen(true)}>
           Agregar ejercicio
         </Button>
+
+        <textarea
+          aria-label="Notas del entrenamiento"
+          placeholder="Notas: cómo te sentiste, molestias, algo para tu entrenador"
+          maxLength={500}
+          rows={3}
+          value={session.notes ?? ""}
+          onChange={(event) => patchSession({ notes: event.target.value })}
+          className="w-full resize-none rounded-card bg-grouped-2 p-4 text-body text-label outline-none placeholder:text-label-3"
+        />
       </main>
 
       {/* Rest timer */}
@@ -311,8 +356,8 @@ export function LiveScreen() {
               <ProgressRing value={restRemaining / live.restDuration} color="var(--tint)" size={64} stroke={6}>
                 <span className="numeric text-subhead font-bold">{formatDuration(restRemaining)}</span>
               </ProgressRing>
-              <p className="min-w-0 flex-1 truncate text-headline font-semibold">Descanso</p>
-              <div className="flex items-center gap-2">
+              <p className="sr-only">Descanso</p>
+              <div className="ml-auto flex items-center gap-2">
                 <RestButton
                   label="−15"
                   onClick={() => setRest(Math.max(live.restEndsAt! - 15_000, Date.now()), Math.max(live.restDuration - 15, 15))}
@@ -340,7 +385,7 @@ export function LiveScreen() {
         title="Terminar entrenamiento"
         message={`${doneSets} de ${totals.sets} series completadas · ${formatDuration((now - live.startedAt) / 1000)}`}
         actions={[
-          { label: "Guardar entrenamiento", bold: true, onSelect: () => void finish() },
+          { label: "Guardar entrenamiento", bold: true, onSelect: finish },
           { label: "Descartar", destructive: true, onSelect: () => setConfirmDiscard(true) },
         ]}
         cancelLabel="Seguir entrenando"
@@ -362,6 +407,55 @@ export function LiveScreen() {
           },
         ]}
       />
+    </div>
+  );
+}
+
+const recordLabel = { fuerza: "Máximo estimado", peso: "Peso", repeticiones: "Repeticiones" } as const;
+
+function Summary({ record, records, onClose }: { record: WorkoutRecord; records: PersonalRecord[]; onClose: () => void }) {
+  const sets = record.entries.flatMap((entry) => entry.sets);
+  const volume = sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0);
+
+  return (
+    <div className="theme-dark flex min-h-dvh flex-col bg-black px-5 pt-[calc(env(safe-area-inset-top)+48px)] pb-[calc(env(safe-area-inset-bottom)+20px)] text-label">
+      <div className="mx-auto grid w-full max-w-[520px] flex-1 content-center gap-6">
+        <div className="grid justify-items-center gap-3 text-center">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-tint text-tint-contrast">
+            {records.length > 0 ? <IconTrophy size={38} /> : <IconCheck size={38} strokeWidth={2.6} />}
+          </span>
+          <h1 className="text-title1 font-bold">{records.length > 0 ? (records.length === 1 ? "¡Récord nuevo!" : `¡${records.length} récords nuevos!`) : "Entrenamiento guardado"}</h1>
+          <p className="text-subhead text-label-2">{record.title}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <LiveStat label="Tiempo" value={formatDuration(record.durationSeconds ?? 0)} />
+          <LiveStat label="Series" value={`${sets.length}`} />
+          <LiveStat label="Volumen" value={formatVolume(volume)} />
+        </div>
+        {records.length > 0 ? (
+          <ul className="grid gap-2">
+            {records.map((item) => (
+              <li key={item.slug} className="flex items-center justify-between gap-3 rounded-[14px] bg-grouped-2 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-headline font-semibold">{item.name}</span>
+                  <span className="block text-footnote text-label-2">
+                    {recordLabel[item.kind]} · antes {formatNumber(item.previous)}
+                  </span>
+                </span>
+                <span className="numeric shrink-0 text-title3 font-bold text-tint">
+                  {formatNumber(item.value)}
+                  {item.kind === "repeticiones" ? "" : " kg"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <div className="mx-auto w-full max-w-[520px] pt-6">
+        <Button size="lg" block onClick={onClose}>
+          Listo
+        </Button>
+      </div>
     </div>
   );
 }

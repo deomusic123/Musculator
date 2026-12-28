@@ -1,34 +1,31 @@
 "use client";
 
-import type { TrainingExerciseCatalogItem, TrainingProtocolBlueprint, TrainingTemplateBlueprint } from "@musculator/contracts";
-import { createEntryFromCatalog, trainingExerciseCatalog, trainingProtocols, trainingTemplates } from "@musculator/domain";
+import type { Machine, Routine, TrainingExerciseCatalogItem, TrainingTemplateBlueprint } from "@musculator/contracts";
+import { createEntryFromCatalog, findExercise, isTimed, trainingExerciseCatalog, trainingTemplates } from "@musculator/domain";
 import { useState } from "react";
 import { AnatomyMap } from "@/components/charts/anatomy-map";
-import { MeterBar } from "@/components/charts/body-charts";
 import { Screen } from "@/components/shell/screen";
 import { ExerciseEditorSheet } from "@/components/sheets/exercise-editor";
 import { CategoryChips, ExercisePickerSheet, useExerciseSearch } from "@/components/sheets/exercise-picker";
-import { IntakeSheet } from "@/components/sheets/intake-sheet";
+import { LogSheet } from "@/components/sheets/log-sheet";
+import { MachineEditSheet, useMachinePhoto } from "@/components/sheets/machine-sheet";
+import { PlanAiSheet } from "@/components/sheets/plan-ai-sheet";
 import { StartWorkoutButton } from "@/components/sheets/start-workout";
+import { ExerciseProgress } from "@/components/training/exercise-progress";
 import { Button, IconButton } from "@/components/ui/button";
 import { FieldRow, SearchField, SegmentedControl } from "@/components/ui/controls";
-import { IconBook, IconCheck, IconLayers, IconPlus, IconText } from "@/components/ui/icons";
+import { IconCamera, IconCheck, IconDumbbell, IconLayers, IconList, IconPlus, IconSparkles } from "@/components/ui/icons";
 import { Card, ListRow, ListSection, RowIcon, SectionTitle } from "@/components/ui/list";
 import { ActionSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { useTraining } from "@/lib/store/training-store";
+import { newId, useTraining } from "@/lib/store/training-store";
 import {
   describeSets,
   entryVolume,
-  formatNumber,
   formatVolume,
   movementLabel,
   muscleLabel,
-  muscleToneCopy,
-  resistanceLabel,
   sessionKindLabel,
-  stimulusLabel,
-  weekTypeCopy,
 } from "@/lib/training/metrics";
 
 type Segment = "plan" | "routines" | "exercises";
@@ -75,15 +72,40 @@ export function TrainScreen() {
 /* ------------------------------------------------------------------ Plan */
 
 function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
-  const { session, totals, analysis, patchSession, logSession, isSaving, live } = useTraining();
+  const { session, totals, analysis, data, patchSession, saveRoutine, live } = useTraining();
+  const toast = useToast();
+  const machine = useMachinePhoto();
   const [editing, setEditing] = useState<number | null>(null);
-  const [confirmLog, setConfirmLog] = useState(false);
-  const [intakeOpen, setIntakeOpen] = useState(false);
-  const totalSets = Math.max(analysis.summary.totalSets, 1);
-  const muscles = [...analysis.muscleLoad].sort((left, right) => right.fatigueIndex - left.fatigueIndex);
+  const [logOpen, setLogOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+
+  const keepRoutine = () => {
+    const name = session.title.trim() || "Mi rutina";
+    const previous = data.routines.find((item) => item.name.toLowerCase() === name.toLowerCase());
+    saveRoutine({
+      id: previous?.id ?? newId(),
+      name,
+      createdAt: previous?.createdAt ?? new Date().toISOString(),
+      entries: session.entries.slice(0, 20).map((entry) => ({
+        slug: entry.slug,
+        sets: Math.min(entry.sets.length, 12),
+        reps: Math.min(Math.max(Math.round((isTimed(entry.slug) ? entry.sets[0]?.durationMinutes : entry.sets[0]?.reps) ?? 10), 1), 100),
+      })),
+    });
+    toast(previous ? `Rutina “${name}” actualizada` : `Rutina “${name}” guardada`);
+  };
 
   return (
     <>
+      <div className="grid grid-cols-2 gap-3">
+        <Button size="lg" variant="tinted" icon={<IconSparkles size={19} />} disabled={Boolean(live)} onClick={() => setAiOpen(true)}>
+          Armar con IA
+        </Button>
+        <Button size="lg" variant="tinted" icon={<IconCamera size={20} />} onClick={machine.open}>
+          Foto máquina
+        </Button>
+      </div>
+
       <ListSection header="Sesión">
         <FieldRow
           label="Nombre"
@@ -98,7 +120,7 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
 
       <ListSection
         header="Ejercicios"
-        footer={`${totals.sets} series · ${formatVolume(totals.volume)} de volumen · ${analysis.summary.compoundSets} series compuestas`}
+        footer={`${totals.sets} series${totals.volume > 0 ? ` · ${formatVolume(totals.volume)} en total` : ""}. Los pesos salen de tu última vez.`}
       >
         {session.entries.map((entry, index) => (
           <ListRow
@@ -111,7 +133,7 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
             }
             title={entry.name}
             subtitle={describeSets(entry.sets)}
-            value={formatVolume(entryVolume(entry.sets))}
+            value={entryVolume(entry.sets) > 0 ? formatVolume(entryVolume(entry.sets)) : undefined}
           />
         ))}
         <ListRow
@@ -129,11 +151,11 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
       <div className="grid gap-3">
         <StartWorkoutButton />
         <div className="grid grid-cols-2 gap-3">
-          <Button variant="gray" icon={<IconCheck size={18} strokeWidth={2.4} />} disabled={isSaving || Boolean(live)} onClick={() => setConfirmLog(true)}>
-            Ya lo hice
+          <Button variant="gray" icon={<IconCheck size={18} strokeWidth={2.4} />} disabled={Boolean(live)} onClick={() => setLogOpen(true)}>
+            Cargar hecho
           </Button>
-          <Button variant="gray" icon={<IconText size={18} strokeWidth={2.2} />} onClick={() => setIntakeOpen(true)}>
-            Por texto
+          <Button variant="gray" icon={<IconList size={18} strokeWidth={2.2} />} onClick={keepRoutine}>
+            Guardar rutina
           </Button>
         </div>
       </div>
@@ -145,43 +167,10 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
         </Card>
       </section>
 
-      <ListSection header="Carga por músculo" footer="Horas estimadas hasta poder volver a cargar fuerte cada grupo.">
-        {muscles.map((muscle) => (
-          <ListRow
-            key={muscle.muscle}
-            leading={<span className="ml-2 h-2.5 w-2.5 rounded-full" style={{ background: muscleToneCopy[muscle.tone].color }} />}
-            title={muscleLabel[muscle.muscle]}
-            subtitle={`${muscle.totalSets} series · RPE ${formatNumber(muscle.averageRpe)} · ${muscleToneCopy[muscle.tone].label}`}
-            value={`${muscle.recoveryTimeHours} h`}
-          />
-        ))}
-      </ListSection>
-
-      <ListSection header="Balance de estímulos">
-        {analysis.stimulusBalance.map((slice) => (
-          <div key={slice.stimulusVector} className="group-row flex">
-            <div className="row-body ml-4 grid flex-1 gap-2 py-3 pr-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-body">{stimulusLabel[slice.stimulusVector]}</span>
-                <span className="text-subhead text-label-2 tabular-nums">
-                  {slice.totalSets} series · {Math.round((slice.totalSets / totalSets) * 100)}%
-                </span>
-              </div>
-              <MeterBar value={slice.totalSets / totalSets} />
-            </div>
-          </div>
-        ))}
-      </ListSection>
-
       <ExerciseEditorSheet entryIndex={editing} onClose={() => setEditing(null)} />
-      <IntakeSheet open={intakeOpen} onOpenChange={setIntakeOpen} />
-      <ActionSheet
-        open={confirmLog}
-        onOpenChange={setConfirmLog}
-        title="Registrar entrenamiento"
-        message="Se guarda el plan completo en el historial como realizado hoy."
-        actions={[{ label: "Registrar", bold: true, onSelect: () => void logSession() }]}
-      />
+      <LogSheet open={logOpen} onOpenChange={setLogOpen} />
+      <PlanAiSheet open={aiOpen} onOpenChange={setAiOpen} onUsed={() => window.scrollTo({ top: 0 })} />
+      {machine.element}
     </>
   );
 }
@@ -189,13 +178,50 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
 /* -------------------------------------------------------------- Routines */
 
 function RoutinesView({ onUsed }: { onUsed: () => void }) {
+  const { data } = useTraining();
   const [template, setTemplate] = useState<TrainingTemplateBlueprint | null>(null);
-  const [protocol, setProtocol] = useState<TrainingProtocolBlueprint | null>(null);
+  const [routine, setRoutine] = useState<Routine | null>(null);
+  const [machine, setMachine] = useState<Machine | null>(null);
 
   return (
     <>
+      <ListSection header="Mis rutinas" footer={data.routines.length === 0 ? "Armá un plan y tocá “Guardar rutina” para tenerlo siempre a mano." : undefined}>
+        {data.routines.length === 0 ? <ListRow title="Todavía no guardaste ninguna" disabled /> : null}
+        {data.routines.map((item) => (
+          <ListRow
+            key={item.id}
+            onClick={() => setRoutine(item)}
+            leading={
+              <RowIcon color="var(--tint)">
+                <IconList size={17} strokeWidth={2} />
+              </RowIcon>
+            }
+            title={item.name}
+            subtitle={`${item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"} · ${item.entries.reduce((sum, entry) => sum + entry.sets, 0)} series`}
+          />
+        ))}
+      </ListSection>
+
+      {data.machines.length > 0 ? (
+        <ListSection header="Máquinas de mi gimnasio">
+          {data.machines.map((item) => (
+            <ListRow
+              key={item.id}
+              onClick={() => setMachine(item)}
+              leading={
+                <RowIcon color="var(--indigo)">
+                  <IconDumbbell size={17} strokeWidth={2} />
+                </RowIcon>
+              }
+              title={item.name}
+              subtitle={item.settings || "Sin ajustes anotados"}
+            />
+          ))}
+        </ListSection>
+      ) : null}
+
       <section className="grid gap-2">
-        <SectionTitle>Rutinas</SectionTitle>
+        <SectionTitle>Para empezar</SectionTitle>
         <div className="grid grid-cols-2 gap-3">
           {trainingTemplates.map((item) => (
             <button
@@ -209,7 +235,7 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
               <span>
                 <span className="block text-headline font-bold">{item.name}</span>
                 <span className="block text-footnote text-white/80">
-                  {sessionKindLabel[item.sessionKind]} · {item.entries.length} ejercicios
+                  {sessionKindLabel[item.sessionKind]} · {item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"}
                 </span>
               </span>
             </button>
@@ -217,24 +243,10 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
         </div>
       </section>
 
-      <ListSection header="Protocolos" footer="Mesociclos que ordenan rutinas semana a semana.">
-        {trainingProtocols.map((item) => (
-          <ListRow
-            key={item.id}
-            onClick={() => setProtocol(item)}
-            leading={
-              <RowIcon color="var(--indigo)">
-                <IconBook size={17} strokeWidth={2} />
-              </RowIcon>
-            }
-            title={item.name}
-            subtitle={`${item.durationWeeks} semanas · ${item.goal ?? item.description}`}
-          />
-        ))}
-      </ListSection>
 
       <TemplateSheet template={template} onClose={() => setTemplate(null)} onUsed={onUsed} />
-      <ProtocolSheet protocol={protocol} onClose={() => setProtocol(null)} />
+      <RoutineSheet routine={routine} onClose={() => setRoutine(null)} onUsed={onUsed} />
+      <MachineEditSheet machine={machine} onClose={() => setMachine(null)} />
     </>
   );
 }
@@ -309,57 +321,46 @@ function TemplateSheet({
   );
 }
 
-function ProtocolSheet({ protocol, onClose }: { protocol: TrainingProtocolBlueprint | null; onClose: () => void }) {
-  const dayNames = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+function RoutineSheet({ routine, onClose, onUsed }: { routine: Routine | null; onClose: () => void; onUsed: () => void }) {
+  const { loadPlan, removeDoc, live } = useTraining();
 
   return (
-    <Sheet open={Boolean(protocol)} onOpenChange={(open) => !open && onClose()} title={protocol?.name ?? "Protocolo"} size="large">
-      {protocol ? (
-        <div className="grid gap-6 pt-2">
-          <p className="px-1 text-center text-subhead text-label-2">{protocol.description}</p>
-          <ol className="relative grid gap-3 pl-6">
-            <span className="absolute top-2 bottom-2 left-[9px] w-0.5 rounded-full bg-separator" aria-hidden />
-            {protocol.weeks.map((week) => {
-              const copy = weekTypeCopy[week.weekType];
-
-              return (
-                <li key={week.weekNumber} className="relative">
-                  <span
-                    className="absolute top-4 -left-6 h-[18px] w-[18px] rounded-full border-[3px] border-grouped"
-                    style={{ background: copy.color }}
-                    aria-hidden
-                  />
-                  <div className="rounded-group bg-grouped-2 p-4 shadow-card">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-headline font-semibold">
-                        Semana {week.weekNumber} · {week.label}
-                      </p>
-                      <span
-                        className="rounded-full px-2 py-0.5 text-caption1 font-semibold"
-                        style={{ color: copy.color, background: `color-mix(in srgb, ${copy.color} 14%, transparent)` }}
-                      >
-                        {copy.label}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-footnote text-label-2 tabular-nums">
-                      Carga {Math.round(week.loadFactor * 100)}% · RPE {week.rpeOffset > 0 ? "+" : ""}
-                      {formatNumber(week.rpeOffset)}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {week.templates.map((slot) => (
-                        <span key={`${slot.templateId}-${slot.dayOffset}`} className="rounded-[8px] bg-fill-4 px-2 py-1 text-footnote">
-                          <span className="font-semibold">{dayNames[slot.dayOffset]}</span>{" "}
-                          {trainingTemplates.find((item) => item.id === slot.templateId)?.name ?? slot.templateId}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+    <Sheet
+      open={Boolean(routine)}
+      onOpenChange={(open) => !open && onClose()}
+      title={routine?.name ?? "Rutina"}
+      footer={
+        <div className="grid grid-cols-[auto_1fr] gap-3">
+          <Button
+            size="lg"
+            variant="destructive"
+            onClick={() => {
+              if (routine) removeDoc("routine", routine.id);
+              onClose();
+            }}
+          >
+            Borrar
+          </Button>
+          <Button
+            size="lg"
+            disabled={Boolean(live)}
+            onClick={() => {
+              if (!routine) return;
+              loadPlan(routine.name, routine.entries);
+              onClose();
+              onUsed();
+            }}
+          >
+            {live ? "Terminá el actual" : "Usar esta rutina"}
+          </Button>
         </div>
-      ) : null}
+      }
+    >
+      <ListSection className="pt-2" footer="Al usarla, los pesos se cargan según tu última vez.">
+        {routine?.entries.map((entry, index) => (
+          <ListRow key={`${entry.slug}-${index}`} title={findExercise(entry.slug)?.name ?? entry.slug} value={`${entry.sets} × ${entry.reps}${isTimed(entry.slug) ? " min" : ""}`} />
+        ))}
+      </ListSection>
     </Sheet>
   );
 }
@@ -384,8 +385,7 @@ function ExercisesView() {
               key={exercise.slug}
               onClick={() => setSelected(exercise)}
               title={exercise.name}
-              subtitle={`${movementLabel[exercise.movementPattern]} · ${exercise.equipment}`}
-              value={`${exercise.recoveryTimeHours} h`}
+              subtitle={`${muscleLabel[exercise.primaryMuscle]} · ${exercise.equipment}`}
             />
           ))}
         </ListSection>
@@ -407,6 +407,7 @@ function ExerciseDetailSheet({ exercise, onClose }: { exercise: TrainingExercise
       open={Boolean(exercise)}
       onOpenChange={(open) => !open && onClose()}
       title={exercise?.name ?? "Ejercicio"}
+      size="large"
       footer={
         <Button
           size="lg"
@@ -425,6 +426,7 @@ function ExerciseDetailSheet({ exercise, onClose }: { exercise: TrainingExercise
     >
       {exercise ? (
         <div className="grid gap-6 pt-2">
+          <ExerciseProgress slug={exercise.slug} />
           <ListSection header="Músculos">
             <ListRow title="Primario" value={muscleLabel[exercise.primaryMuscle]} />
             <ListRow
@@ -432,27 +434,10 @@ function ExerciseDetailSheet({ exercise, onClose }: { exercise: TrainingExercise
               value={exercise.secondaryMuscles.map((slug) => muscleLabel[slug]).join(", ") || "—"}
             />
           </ListSection>
-          <ListSection header="Biomecánica">
+          <ListSection header="Movimiento">
             <ListRow title="Patrón" value={movementLabel[exercise.movementPattern]} />
-            <ListRow title="Estímulo" value={stimulusLabel[exercise.stimulusVector]} />
-            <ListRow title="Resistencia" value={resistanceLabel[exercise.resistanceProfile]} />
             <ListRow title="Tipo" value={exercise.isCompound ? "Compuesto" : "Aislamiento"} />
             <ListRow title="Equipo" value={exercise.equipment} />
-          </ListSection>
-          <ListSection header="Costo" footer="El costo neural indica cuánto fatiga al sistema nervioso central (1–10).">
-            <div className="group-row flex">
-              <div className="row-body ml-4 grid flex-1 gap-2 py-3 pr-4">
-                <div className="flex justify-between">
-                  <span className="text-body">Costo neural</span>
-                  <span className="text-body text-label-2 tabular-nums">{formatNumber(exercise.cnsTaxMultiplier)} / 10</span>
-                </div>
-                <MeterBar
-                  value={exercise.cnsTaxMultiplier / 10}
-                  color={exercise.cnsTaxMultiplier >= 7 ? "var(--red)" : exercise.cnsTaxMultiplier >= 5 ? "var(--orange)" : "var(--green)"}
-                />
-              </div>
-            </div>
-            <ListRow title="Recuperación" value={`${exercise.recoveryTimeHours} h`} />
           </ListSection>
         </div>
       ) : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { weightStep } from "@musculator/domain";
 import { useState } from "react";
 import { SetEditor } from "@/components/training/set-editor";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { IconPlus, IconTrash } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
 import { ActionSheet, Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useTraining } from "@/lib/store/training-store";
-import { entryVolume, formatVolume, stimulusLabel } from "@/lib/training/metrics";
+import { entryVolume, formatVolume, muscleLabel } from "@/lib/training/metrics";
 
 /** Edit the sets of one exercise in the workout draft. */
 export function ExerciseEditorSheet({
@@ -17,7 +18,7 @@ export function ExerciseEditorSheet({
   entryIndex: number | null;
   onClose: () => void;
 }) {
-  const { session, addSet, removeSet, removeEntry, moveEntry } = useTraining();
+  const { session, addSet, removeSet, removeEntry, moveEntry, suggestionFor } = useTraining();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const entry = entryIndex !== null ? session.entries[entryIndex] : undefined;
   const open = entryIndex !== null && Boolean(entry);
@@ -38,7 +39,7 @@ export function ExerciseEditorSheet({
         {entry && entryIndex !== null ? (
           <div className="grid gap-6 pt-1">
             <div className="flex flex-wrap justify-center gap-2 text-footnote">
-              {[entry.category, stimulusLabel[entry.stimulusVector], entry.equipment, `Recupera en ${entry.recoveryTimeHours} h`].map(
+              {[muscleLabel[entry.primaryMuscle], entry.equipment].map(
                 (tag) => (
                   <span key={tag} className="rounded-full bg-fill-3 px-2.5 py-1 font-medium text-label-2">
                     {tag}
@@ -46,6 +47,8 @@ export function ExerciseEditorSheet({
                 ),
               )}
             </div>
+
+            <p className="rounded-group bg-tint-soft p-4 text-subhead">{suggestionFor(entry.slug).reason}</p>
 
             <section className="grid gap-1.5">
               <div className="flex items-end justify-between px-4">
@@ -72,7 +75,7 @@ export function ExerciseEditorSheet({
                         <IconTrash size={18} />
                       </button>
                     </div>
-                    <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} />
+                    <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
                   </div>
                 ))}
               </div>

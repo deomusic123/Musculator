@@ -1,48 +1,52 @@
 "use client";
 
 import {
-  clientCreateResponseSchema,
-  clientListResponseSchema,
-  trainingHistoryResponseSchema,
-  trainingSessionSaveResponseSchema,
-  type ClientProfile,
-  type ClientProfileCreate,
+  appStateSchema,
+  emptyProfile,
+  type AppState,
+  type DayLog,
+  type Machine,
+  type Meal,
   type PersistedTrainingSessionSummary,
-  type TrainingRecoveryInputs,
+  type Profile,
+  type Routine,
   type TrainingSessionAnalysis,
   type TrainingSessionDraft,
+  type TrainingSessionEntry,
+  type WorkoutDraftSet,
+  type WorkoutRecord,
 } from "@musculator/contracts";
 import {
   analyzeTrainingSession,
   createEntryFromCatalog,
   createTrainingTemplateSession,
+  dayKey,
+  latestWeight,
+  newRecords,
+  nutritionTargets,
+  realReadiness,
+  suggestNext,
+  type NutritionTargets,
+  type PersonalRecord,
+  type Readiness,
+  type Suggestion,
 } from "@musculator/domain";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { useToast } from "@/components/ui/toast";
-import { adjustMetric, duplicateLastSet, sessionTotals } from "@/lib/training/metrics";
+import { duplicateLastSet, sessionTotals, summarizeRecord } from "@/lib/training/metrics";
 
 /*
- * Single source of truth for the app: athletes, history, the workout draft and
- * the live workout. Every tab reads from here, so nothing is computed or
- * fetched twice and state survives tab switches and reloads (localStorage).
+ * Fuente unica de la app. Cada cambio se aplica en el telefono al instante y
+ * queda en una cola guardada; la cola se vacia contra el servidor cuando hay
+ * señal. Los ids los crea el telefono, asi que reintentar no duplica nada.
  */
 
-const STORAGE_KEY = "musculator:workout:v2";
-const CLIENT_KEY = "musculator:selected-client-id";
-const DEFAULT_REST_SECONDS = 90;
+const STORAGE_KEY = "musculator:workout:v3";
+const DATA_KEY = "musculator:data:v1";
+const QUEUE_KEY = "musculator:queue:v1";
+const DEFAULT_REST_SECONDS = 120;
 
-type SetField = "reps" | "weightKg" | "rpe";
+export type SetField = "reps" | "weightKg" | "rpe" | "durationMinutes";
 
 export interface LiveWorkout {
   startedAt: number;
@@ -61,14 +65,13 @@ type Action =
   | { type: "hydrate"; state: WorkoutState }
   | { type: "replace-session"; session: TrainingSessionDraft }
   | { type: "patch-session"; patch: Partial<Pick<TrainingSessionDraft, "title" | "notes">> }
-  | { type: "recovery"; patch: Partial<TrainingRecoveryInputs> }
-  | { type: "add-exercise"; slug: string }
+  | { type: "add-exercise"; entry: TrainingSessionEntry }
   | { type: "remove-entry"; entryIndex: number }
   | { type: "move-entry"; entryIndex: number; direction: -1 | 1 }
   | { type: "add-set"; entryIndex: number }
   | { type: "remove-set"; entryIndex: number; setIndex: number }
-  | { type: "update-set"; entryIndex: number; setIndex: number; field: SetField; delta: number }
   | { type: "start-live" }
+  | { type: "set-value"; entryIndex: number; setIndex: number; field: SetField; value: number }
   | { type: "toggle-set"; entryIndex: number; setIndex: number }
   | { type: "rest"; endsAt: number | null; duration?: number | undefined }
   | { type: "end-live" };
@@ -90,11 +93,8 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
     case "patch-session":
       return { ...state, session: { ...session, ...action.patch } };
 
-    case "recovery":
-      return { ...state, session: { ...session, recoveryInputs: { ...session.recoveryInputs, ...action.patch } } };
-
     case "add-exercise": {
-      const entry = createEntryFromCatalog(action.slug);
+      const { entry } = action;
 
       return {
         ...state,
@@ -158,28 +158,33 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
       };
     }
 
-    case "update-set":
+    case "set-value": {
+      const target = session.entries[action.entryIndex]?.sets[action.setIndex];
+      if (!target) return state;
+      const limits = { reps: [1, 100], weightKg: [0, 500], rpe: [1, 10], durationMinutes: [0.5, 240] } as const;
+      const [min, max] = limits[action.field];
+      const value = Math.min(Math.max(action.value, min), max);
+      const next = action.field === "weightKg" || action.field === "durationMinutes" ? Math.round(value * 100) / 100 : Math.round(value);
+
       return {
         ...state,
         session: {
           ...session,
-          entries: session.entries.map((entry, index) => {
-            if (index !== action.entryIndex) return entry;
-
-            return {
-              ...entry,
-              sets: entry.sets.map((set, setIndex) => {
-                if (setIndex !== action.setIndex) return set;
-                if (action.field === "reps") return { ...set, reps: adjustMetric(set.reps, action.delta, { min: 1, max: 50 }) };
-                if (action.field === "weightKg") {
-                  return { ...set, weightKg: adjustMetric(set.weightKg, action.delta, { min: 0, max: 500, precision: 1 }) };
-                }
-                return { ...set, rpe: adjustMetric(set.rpe, action.delta, { min: 1, max: 10 }) };
-              }),
-            };
-          }),
+          entries: session.entries.map((entry, index) =>
+            index !== action.entryIndex
+              ? entry
+              : {
+                  ...entry,
+                  sets: entry.sets.map((set, setIndex) => {
+                    // Cambiar el peso arrastra a las series siguientes que tenian el mismo y no se hicieron.
+                    const follows = action.field === "weightKg" && setIndex > action.setIndex && set.weightKg === target.weightKg && !completed[index]?.[setIndex];
+                    return setIndex === action.setIndex || follows ? { ...set, [action.field]: next } : set;
+                  }),
+                },
+          ),
         },
       };
+    }
 
     case "start-live":
       return {
@@ -218,73 +223,139 @@ function reducer(state: WorkoutState, action: Action): WorkoutState {
         : state;
 
     case "end-live":
-      return { ...state, live: null, completed: emptyCompletion(session) };
+      return { ...state, session: { ...session, notes: undefined }, live: null, completed: emptyCompletion(session) };
   }
 }
 
-async function readJson<T>(response: Response, parse: (raw: unknown) => T, fallback: string): Promise<T> {
-  const raw = (await response.json().catch(() => null)) as unknown;
+/* ---------------------------------------------------------------- Datos */
 
-  if (!response.ok) {
-    const message =
-      typeof raw === "object" && raw && "error" in raw && typeof (raw as { error: unknown }).error === "string"
-        ? (raw as { error: string }).error
-        : fallback;
+type Collection = "workouts" | "meals" | "machines" | "routines";
+type DocKind = "workout" | "meal" | "machine" | "routine" | "day" | "profile";
 
-    throw new Error(/fetch failed|ECONNREFUSED|ENOTFOUND|network/i.test(message) ? "No se pudo conectar con la base de datos." : message);
+type Mutation = { method: "PUT"; kind: DocKind; body: unknown } | { method: "DELETE"; kind: DocKind; id: string };
+
+const collectionOf: Partial<Record<DocKind, Collection>> = { workout: "workouts", meal: "meals", machine: "machines", routine: "routines" };
+
+const emptyData: AppState = {
+  profile: emptyProfile,
+  workouts: [],
+  meals: [],
+  days: [],
+  machines: [],
+  routines: [],
+  ai: { enabled: false, spentUsd: 0, limitUsd: 0 },
+};
+
+function applyMutation(data: AppState, mutation: Mutation): AppState {
+  const collection = collectionOf[mutation.kind];
+
+  if (mutation.method === "DELETE") {
+    if (!collection) return data;
+    return { ...data, [collection]: (data[collection] as { id: string }[]).filter((item) => item.id !== mutation.id) };
   }
+  if (mutation.kind === "profile") return { ...data, profile: mutation.body as Profile };
+  if (mutation.kind === "day") {
+    const day = mutation.body as DayLog;
+    return { ...data, days: [day, ...data.days.filter((item) => item.day !== day.day)] };
+  }
+  if (!collection) return data;
+  const body = mutation.body as { id: string };
+  const next = [body, ...(data[collection] as { id: string }[]).filter((item) => item.id !== body.id)];
+  const at = (item: unknown) => (item as { startedAt?: string; eatenAt?: string; createdAt?: string }).startedAt ?? (item as { eatenAt?: string }).eatenAt ?? (item as { createdAt: string }).createdAt;
 
-  return parse(raw);
+  return { ...data, [collection]: next.sort((left, right) => at(right).localeCompare(at(left))) };
 }
 
-export type FinishResult = "saved" | "preview" | "empty" | "needs-athlete" | "error";
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Sin espacio: el servidor sigue siendo la copia buena.
+  }
+}
+
+/** randomUUID solo existe en HTTPS; esto tambien anda probando por la red local. */
+export function newId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export type FinishResult = { status: "empty" } | { status: "saved"; record: WorkoutRecord; records: PersonalRecord[] };
+
+export interface PlannedExercise {
+  slug: string;
+  sets?: number | undefined;
+  reps?: number | undefined;
+  exact?: WorkoutDraftSet[] | undefined;
+}
 
 interface TrainingStore {
   hydrated: boolean;
-  storage: "supabase" | "noop";
-
-  clients: ClientProfile[];
-  clientsLoaded: boolean;
-  selectedClient: ClientProfile | null;
-  selectClient: (id: string) => void;
-  createClient: (input: ClientProfileCreate) => Promise<ClientProfile | null>;
-  isCreatingClient: boolean;
+  /** Ya hay datos del servidor o de la copia del telefono. */
+  loaded: boolean;
+  pending: number;
+  data: AppState;
+  refresh: () => Promise<void>;
 
   history: PersistedTrainingSessionSummary[];
-  historyLoading: boolean;
-  refreshHistory: () => Promise<void>;
+  today: string;
+  day: DayLog;
+  saveDay: (patch: Partial<Omit<DayLog, "day">>) => void;
+  saveProfile: (profile: Profile) => void;
+  saveMeal: (meal: Meal) => void;
+  saveMachine: (machine: Machine) => void;
+  saveRoutine: (routine: Routine) => void;
+  saveWorkout: (record: WorkoutRecord) => PersonalRecord[];
+  removeDoc: (kind: "workout" | "meal" | "machine" | "routine", id: string) => void;
+  weightKg: number | null;
+  targets: NutritionTargets | null;
+  readiness: Readiness;
 
   session: TrainingSessionDraft;
   analysis: TrainingSessionAnalysis;
   totals: ReturnType<typeof sessionTotals>;
   completed: boolean[][];
   patchSession: (patch: Partial<Pick<TrainingSessionDraft, "title" | "notes">>) => void;
-  setRecovery: (patch: Partial<TrainingRecoveryInputs>) => void;
   applyTemplate: (templateId: string) => void;
+  loadPlan: (title: string, exercises: PlannedExercise[]) => void;
+  suggestionFor: (slug: string) => Suggestion;
   addExercise: (slug: string) => void;
   removeEntry: (entryIndex: number) => void;
   moveEntry: (entryIndex: number, direction: -1 | 1) => void;
   addSet: (entryIndex: number) => void;
   removeSet: (entryIndex: number, setIndex: number) => void;
-  updateSet: (entryIndex: number, setIndex: number, field: SetField, delta: number) => void;
+  setValue: (entryIndex: number, setIndex: number, field: SetField, value: number) => void;
 
   live: LiveWorkout | null;
   startWorkout: () => void;
   toggleSet: (entryIndex: number, setIndex: number) => void;
   setRest: (endsAt: number | null, duration?: number) => void;
   discardWorkout: () => void;
-  finishWorkout: () => Promise<FinishResult>;
-  logSession: () => Promise<FinishResult>;
-  isSaving: boolean;
+  finishWorkout: () => FinishResult;
+  logSession: (startedAt: Date) => PersonalRecord[];
 
-  athletesOpen: boolean;
-  setAthletesOpen: (open: boolean) => void;
+  profileOpen: boolean;
+  setProfileOpen: (open: boolean) => void;
 }
 
 const TrainingStoreContext = createContext<TrainingStore | null>(null);
 
 function initialWorkoutState(): WorkoutState {
-  const session = createTrainingTemplateSession("pull-density");
+  const session = createTrainingTemplateSession("push-hypertrophy");
 
   return { session, completed: emptyCompletion(session), live: null };
 }
@@ -293,276 +364,255 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
   const [workout, dispatch] = useReducer(reducer, undefined, initialWorkoutState);
   const [hydrated, setHydrated] = useState(false);
-  const [storage, setStorage] = useState<"supabase" | "noop">("noop");
-  const [clients, setClients] = useState<ClientProfile[]>([]);
-  const [clientsLoaded, setClientsLoaded] = useState(false);
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [isCreatingClient, setIsCreatingClient] = useState(false);
-  const [history, setHistory] = useState<PersistedTrainingSessionSummary[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [athletesOpen, setAthletesOpen] = useState(false);
-  const historyRequest = useRef(0);
+  const [loaded, setLoaded] = useState(false);
+  const [data, setData] = useState<AppState>(emptyData);
+  const [pending, setPending] = useState(0);
+  const [today, setToday] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const queue = useRef<Mutation[]>([]);
+  const flushing = useRef(false);
+  const mutations = useRef(0);
 
   const deferredSession = useDeferredValue(workout.session);
   const analysis = useMemo(() => analyzeTrainingSession(deferredSession), [deferredSession]);
   const totals = useMemo(() => sessionTotals(workout.session), [workout.session]);
-  const selectedClient = clients.find((client) => client.id === selectedClientId) ?? null;
+  const history = useMemo(() => data.workouts.map(summarizeRecord), [data.workouts]);
+  const weightKg = useMemo(() => latestWeight(data.days) ?? data.profile.weightKg, [data.days, data.profile.weightKg]);
+  const targets = useMemo(() => nutritionTargets(data.profile, weightKg), [data.profile, weightKg]);
+  const day = useMemo<DayLog>(
+    () => data.days.find((item) => item.day === today) ?? { day: today, waterMl: 0, sleepHours: null, weightKg: null, pain: null },
+    [data.days, today],
+  );
+  const plannedKey = deferredSession.entries.map((entry) => entry.slug).join(",");
+  const readiness = useMemo(() => realReadiness(data.workouts, plannedKey.split(","), day.sleepHours), [data.workouts, plannedKey, day.sleepHours]);
 
-  /* ---- Persistence of the draft + live workout across reloads. */
-  useEffect(() => {
+  /* ---- Cola de cambios. */
+  const flush = useCallback(async () => {
+    if (flushing.current) return;
+    flushing.current = true;
+
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-
-      if (raw) {
-        const stored = JSON.parse(raw) as WorkoutState;
-
-        if (stored?.session?.entries?.length) {
-          const completed = stored.session.entries.map((entry, index) =>
-            entry.sets.map((_, setIndex) => Boolean(stored.completed?.[index]?.[setIndex])),
-          );
-          dispatch({ type: "hydrate", state: { session: stored.session, completed, live: stored.live ?? null } });
+      while (queue.current.length > 0) {
+        const mutation = queue.current[0]!;
+        let response: Response;
+        try {
+          response =
+            mutation.method === "PUT"
+              ? await fetch(`/api/data/${mutation.kind}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(mutation.body) })
+              : await fetch(`/api/data/${mutation.kind}?id=${mutation.id}`, { method: "DELETE" });
+        } catch {
+          return; // Sin señal: queda en la cola.
         }
+        if (response.status === 401) {
+          window.location.assign("/sign-in");
+          return;
+        }
+        if (response.status >= 500 || response.status === 429) return;
+        if (!response.ok) toast("Un cambio no se pudo guardar porque tenía datos inválidos.", "error");
+        queue.current = queue.current.filter((item) => item !== mutation);
+        writeStored(QUEUE_KEY, queue.current);
+        setPending(queue.current.length);
       }
-
-      setSelectedClientId(window.localStorage.getItem(CLIENT_KEY));
-    } catch {
-      window.localStorage.removeItem(STORAGE_KEY);
+    } finally {
+      flushing.current = false;
     }
+  }, [toast]);
 
+  const mutate = useCallback(
+    (mutation: Mutation) => {
+      setData((current) => applyMutation(current, mutation));
+      mutations.current += 1;
+      queue.current = [...queue.current, mutation];
+      writeStored(QUEUE_KEY, queue.current);
+      setPending(queue.current.length);
+      void flush();
+    },
+    [flush],
+  );
+
+  const refresh = useCallback(async () => {
+    await flush();
+    const before = mutations.current;
+    try {
+      const response = await fetch("/api/state", { cache: "no-store" });
+      if (response.status === 401) {
+        window.location.assign("/sign-in");
+        return;
+      }
+      if (!response.ok) return;
+      const fresh = appStateSchema.parse(await response.json());
+      // Si se cargo algo mientras viajaba la respuesta, ya es vieja: gana lo del telefono.
+      if (mutations.current !== before) return;
+      // Lo que todavia no se envio gana sobre lo que dice el servidor.
+      setData(queue.current.reduce(applyMutation, fresh));
+      setLoaded(true);
+    } catch {
+      // Sin señal se sigue con la copia del telefono.
+    }
+  }, [flush]);
+
+  /* ---- Arranque: primero el telefono, despues el servidor. */
+  useEffect(() => {
+    const stored = readStored<WorkoutState | null>(STORAGE_KEY, null);
+    if (stored?.session?.entries?.length) {
+      const completed = stored.session.entries.map((entry, index) => entry.sets.map((_, setIndex) => Boolean(stored.completed?.[index]?.[setIndex])));
+      dispatch({ type: "hydrate", state: { session: stored.session, completed, live: stored.live ?? null } });
+    }
+    const cached = appStateSchema.safeParse(readStored<unknown>(DATA_KEY, null));
+    if (cached.success) {
+      setData(cached.data);
+      setLoaded(true);
+    }
+    queue.current = readStored<Mutation[]>(QUEUE_KEY, []);
+    setPending(queue.current.length);
+    setToday(dayKey(new Date()));
     setHydrated(true);
-  }, []);
+    void refresh();
+
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      setToday(dayKey(new Date()));
+      void refresh();
+    };
+    const online = () => void refresh();
+    const timer = window.setInterval(() => {
+      if (queue.current.length > 0) void flush();
+    }, 30_000);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", online);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", online);
+    };
+  }, [flush, refresh]);
 
   useEffect(() => {
-    if (hydrated) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workout));
-    }
+    if (hydrated) writeStored(STORAGE_KEY, workout);
   }, [hydrated, workout]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (loaded) writeStored(DATA_KEY, data);
+  }, [loaded, data]);
 
-    if (selectedClientId) {
-      window.localStorage.setItem(CLIENT_KEY, selectedClientId);
-    } else {
-      window.localStorage.removeItem(CLIENT_KEY);
-    }
-  }, [hydrated, selectedClientId]);
+  /* ---- Plan: cada ejercicio llega con el peso que toca segun el historial. */
+  const buildEntry = useCallback(
+    ({ slug, sets, reps, exact }: PlannedExercise): TrainingSessionEntry => {
+      const base = createEntryFromCatalog(slug);
+      if (exact?.length) return { ...base, sets: exact };
+      const suggestion = suggestNext(data.workouts, slug, data.profile.goal);
+      const source = suggestion.sets.length > 0 ? suggestion.sets : base.sets;
+      const timed = source[0]?.durationMinutes !== undefined;
+      const count = sets ?? source.length;
 
-  /* ---- Athletes. */
-  useEffect(() => {
-    if (!hydrated) return;
-
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const response = await fetch("/api/clients", { cache: "no-store" });
-        const data = await readJson(response, (raw) => clientListResponseSchema.parse(raw), "No se pudieron leer los atletas.");
-
-        if (cancelled) return;
-
-        setClients(data.clients);
-        setStorage(data.storage);
-        setSelectedClientId((current) =>
-          current && data.clients.some((client) => client.id === current) ? current : (data.clients[0]?.id ?? null),
-        );
-      } catch (error) {
-        if (!cancelled) {
-          toast(error instanceof Error ? error.message : "No se pudieron leer los atletas.", "error");
-        }
-      } finally {
-        if (!cancelled) setClientsLoaded(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated, toast]);
-
-  const refreshHistory = useCallback(async () => {
-    const requestId = ++historyRequest.current;
-
-    if (!selectedClientId) {
-      setHistory([]);
-      return;
-    }
-
-    setHistoryLoading(true);
-
-    try {
-      const response = await fetch(`/api/training/sessions?clientId=${selectedClientId}`, { cache: "no-store" });
-      const data = await readJson(response, (raw) => trainingHistoryResponseSchema.parse(raw), "No se pudo leer el historial.");
-
-      if (requestId === historyRequest.current) {
-        setHistory(data.sessions);
-        setStorage(data.storage);
-      }
-    } catch (error) {
-      if (requestId === historyRequest.current) {
-        setHistory([]);
-        toast(error instanceof Error ? error.message : "No se pudo leer el historial.", "error");
-      }
-    } finally {
-      if (requestId === historyRequest.current) setHistoryLoading(false);
-    }
-  }, [selectedClientId, toast]);
-
-  useEffect(() => {
-    if (clientsLoaded) {
-      void refreshHistory();
-    }
-  }, [clientsLoaded, refreshHistory]);
-
-  const createClient = useCallback(
-    async (input: ClientProfileCreate) => {
-      setIsCreatingClient(true);
-
-      try {
-        const response = await fetch("/api/clients", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
-        });
-        const data = await readJson(response, (raw) => clientCreateResponseSchema.parse(raw), "No se pudo crear el atleta.");
-
-        if (!data.client) {
-          toast("Vista previa: configurá Supabase para guardar atletas.", "info");
-          return null;
-        }
-
-        const created = data.client;
-        setClients((current) => [created, ...current]);
-        setSelectedClientId(created.id);
-        toast(`${created.fullName} creado`);
-
-        return created;
-      } catch (error) {
-        toast(error instanceof Error ? error.message : "No se pudo crear el atleta.", "error");
-        return null;
-      } finally {
-        setIsCreatingClient(false);
-      }
+      return {
+        ...base,
+        sets: Array.from({ length: count }, (_, index) => {
+          const set = { ...(source[index] ?? source.at(-1)!) };
+          if (reps === undefined) return set;
+          return timed ? { ...set, durationMinutes: reps } : { ...set, reps: suggestion.sets.length > 0 ? (set.reps ?? reps) : reps };
+        }),
+      };
     },
-    [toast],
+    [data.workouts, data.profile.goal],
   );
 
-  /* ---- Saving. */
-  const postSession = useCallback(
-    async (session: TrainingSessionDraft): Promise<FinishResult> => {
-      if (storage === "supabase" && !selectedClientId) {
-        return "needs-athlete";
-      }
-
-      setIsSaving(true);
-
-      try {
-        const response = await fetch("/api/training/sessions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(selectedClientId ? { "x-client-id": selectedClientId } : {}),
-          },
-          body: JSON.stringify(session),
-        });
-        const data = await readJson(response, (raw) => trainingSessionSaveResponseSchema.parse(raw), "No se pudo guardar el entrenamiento.");
-
-        if (data.storage === "supabase") {
-          toast("Entrenamiento guardado");
-          void refreshHistory();
-          return "saved";
-        }
-
-        toast("Vista previa: el entrenamiento no se guardó", "info");
-        return "preview";
-      } catch (error) {
-        toast(error instanceof Error ? error.message : "No se pudo guardar el entrenamiento.", "error");
-        return "error";
-      } finally {
-        setIsSaving(false);
-      }
+  const loadPlan = useCallback(
+    (title: string, exercises: PlannedExercise[]) => {
+      const session = createTrainingTemplateSession("push-hypertrophy");
+      dispatch({ type: "replace-session", session: { ...session, title: title.slice(0, 80), notes: undefined, entries: exercises.map(buildEntry) } });
     },
-    [refreshHistory, selectedClientId, storage, toast],
+    [buildEntry],
   );
 
-  const finishWorkout = useCallback(async (): Promise<FinishResult> => {
+  const applyTemplate = useCallback(
+    (templateId: string) => {
+      const template = createTrainingTemplateSession(templateId);
+      dispatch({ type: "replace-session", session: { ...template, entries: template.entries.map((entry) => buildEntry({ slug: entry.slug })) } });
+    },
+    [buildEntry],
+  );
+
+  const saveWorkout = useCallback(
+    (record: WorkoutRecord) => {
+      const records = newRecords(
+        data.workouts.filter((item) => item.id !== record.id && item.startedAt < record.startedAt),
+        record,
+      );
+      mutate({ method: "PUT", kind: "workout", body: record });
+      return records;
+    },
+    [data.workouts, mutate],
+  );
+
+  const toRecord = (entries: TrainingSessionEntry[], startedAt: Date, durationSeconds?: number): WorkoutRecord => ({
+    id: newId(),
+    title: workout.session.title.trim() || "Entrenamiento",
+    startedAt: startedAt.toISOString(),
+    ...(durationSeconds ? { durationSeconds } : {}),
+    ...(workout.session.notes?.trim() ? { notes: workout.session.notes.trim().slice(0, 500) } : {}),
+    entries: entries.map(({ slug, name, sets }) => ({ slug, name, sets })),
+  });
+
+  const finishWorkout = (): FinishResult => {
     const entries = workout.session.entries
       .map((entry, index) => ({ ...entry, sets: entry.sets.filter((_, setIndex) => workout.completed[index]?.[setIndex]) }))
       .filter((entry) => entry.sets.length > 0);
+    if (entries.length === 0 || !workout.live) return { status: "empty" };
+    const seconds = Math.min(Math.round((Date.now() - workout.live.startedAt) / 1000), 6 * 3600);
+    const record = toRecord(entries, new Date(workout.live.startedAt), seconds);
+    const records = saveWorkout(record);
+    dispatch({ type: "end-live" });
 
-    if (entries.length === 0) {
-      return "empty";
-    }
+    return { status: "saved", record, records };
+  };
 
-    const result = await postSession({ ...workout.session, entries });
-
-    if (result === "saved" || result === "preview") {
-      dispatch({ type: "end-live" });
-    }
-
-    return result;
-  }, [postSession, workout.completed, workout.session]);
-
-  const logSession = useCallback(() => postSession(workout.session), [postSession, workout.session]);
-
-  const value = useMemo<TrainingStore>(
-    () => ({
-      hydrated,
-      storage,
-      clients,
-      clientsLoaded,
-      selectedClient,
-      selectClient: setSelectedClientId,
-      createClient,
-      isCreatingClient,
-      history,
-      historyLoading,
-      refreshHistory,
-      session: workout.session,
-      analysis,
-      totals,
-      completed: workout.completed,
-      patchSession: (patch) => dispatch({ type: "patch-session", patch }),
-      setRecovery: (patch) => dispatch({ type: "recovery", patch }),
-      applyTemplate: (templateId) => dispatch({ type: "replace-session", session: createTrainingTemplateSession(templateId) }),
-      addExercise: (slug) => dispatch({ type: "add-exercise", slug }),
-      removeEntry: (entryIndex) => dispatch({ type: "remove-entry", entryIndex }),
-      moveEntry: (entryIndex, direction) => dispatch({ type: "move-entry", entryIndex, direction }),
-      addSet: (entryIndex) => dispatch({ type: "add-set", entryIndex }),
-      removeSet: (entryIndex, setIndex) => dispatch({ type: "remove-set", entryIndex, setIndex }),
-      updateSet: (entryIndex, setIndex, field, delta) => dispatch({ type: "update-set", entryIndex, setIndex, field, delta }),
-      live: workout.live,
-      startWorkout: () => dispatch({ type: "start-live" }),
-      toggleSet: (entryIndex, setIndex) => dispatch({ type: "toggle-set", entryIndex, setIndex }),
-      setRest: (endsAt, duration) => dispatch({ type: "rest", endsAt, duration }),
-      discardWorkout: () => dispatch({ type: "end-live" }),
-      finishWorkout,
-      logSession,
-      isSaving,
-      athletesOpen,
-      setAthletesOpen,
-    }),
-    [
-      analysis,
-      athletesOpen,
-      clients,
-      clientsLoaded,
-      createClient,
-      finishWorkout,
-      history,
-      historyLoading,
-      hydrated,
-      isCreatingClient,
-      isSaving,
-      logSession,
-      refreshHistory,
-      selectedClient,
-      storage,
-      totals,
-      workout,
-    ],
-  );
+  const value: TrainingStore = {
+    hydrated,
+    loaded,
+    pending,
+    data,
+    refresh,
+    history,
+    today,
+    day,
+    saveDay: (patch) => {
+      if (today) mutate({ method: "PUT", kind: "day", body: { ...day, ...patch } });
+    },
+    saveProfile: (profile) => mutate({ method: "PUT", kind: "profile", body: profile }),
+    saveMeal: (meal) => mutate({ method: "PUT", kind: "meal", body: meal }),
+    saveMachine: (machine) => mutate({ method: "PUT", kind: "machine", body: machine }),
+    saveRoutine: (routine) => mutate({ method: "PUT", kind: "routine", body: routine }),
+    saveWorkout,
+    removeDoc: (kind, id) => mutate({ method: "DELETE", kind, id }),
+    weightKg,
+    targets,
+    readiness,
+    session: workout.session,
+    analysis,
+    totals,
+    completed: workout.completed,
+    patchSession: (patch) => dispatch({ type: "patch-session", patch }),
+    applyTemplate,
+    loadPlan,
+    suggestionFor: (slug) => suggestNext(data.workouts, slug, data.profile.goal),
+    addExercise: (slug) => dispatch({ type: "add-exercise", entry: buildEntry({ slug }) }),
+    removeEntry: (entryIndex) => dispatch({ type: "remove-entry", entryIndex }),
+    moveEntry: (entryIndex, direction) => dispatch({ type: "move-entry", entryIndex, direction }),
+    addSet: (entryIndex) => dispatch({ type: "add-set", entryIndex }),
+    removeSet: (entryIndex, setIndex) => dispatch({ type: "remove-set", entryIndex, setIndex }),
+    setValue: (entryIndex, setIndex, field, next) => dispatch({ type: "set-value", entryIndex, setIndex, field, value: next }),
+    live: workout.live,
+    startWorkout: () => dispatch({ type: "start-live" }),
+    toggleSet: (entryIndex, setIndex) => dispatch({ type: "toggle-set", entryIndex, setIndex }),
+    setRest: (endsAt, duration) => dispatch({ type: "rest", endsAt, duration }),
+    discardWorkout: () => dispatch({ type: "end-live" }),
+    finishWorkout,
+    logSession: (startedAt) => saveWorkout(toRecord(workout.session.entries, startedAt)),
+    profileOpen,
+    setProfileOpen,
+  };
 
   return <TrainingStoreContext.Provider value={value}>{children}</TrainingStoreContext.Provider>;
 }

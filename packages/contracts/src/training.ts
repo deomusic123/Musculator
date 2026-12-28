@@ -66,6 +66,10 @@ export const muscleGroupSlugSchema = z.enum([
   "gluteo",
   "core",
   "pantorrilla",
+  "deltoides-posterior",
+  "lumbar",
+  "aductores",
+  "antebrazo",
 ]);
 
 export const trainingRecoveryInputsSchema = z.object({

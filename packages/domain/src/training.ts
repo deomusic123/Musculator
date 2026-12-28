@@ -9,10 +9,12 @@ import type {
   TrainingSessionDraft,
   TrainingSessionSummary,
   TrainingTemplateBlueprint,
+  WorkoutDraftSet,
   WorkoutIntakeEntry,
   WorkoutIntakePayload,
   WorkoutSummary,
 } from "@musculator/contracts";
+import { exerciseCatalog, findExercise, isTimed } from "./catalog";
 import { calculateReadinessScore } from "./readiness";
 
 const muscleMetadata: Record<MuscleGroupSlug, { label: string; category: string }> = {
@@ -28,257 +30,22 @@ const muscleMetadata: Record<MuscleGroupSlug, { label: string; category: string 
   gluteo: { label: "Gluteo", category: "Pierna" },
   core: { label: "Core", category: "Core" },
   pantorrilla: { label: "Pantorrilla", category: "Pierna" },
+  "deltoides-posterior": { label: "Deltoides posterior", category: "Hombro" },
+  lumbar: { label: "Lumbares", category: "Espalda" },
+  aductores: { label: "Aductores", category: "Pierna" },
+  antebrazo: { label: "Antebrazo", category: "Brazo" },
 };
 
-export const trainingExerciseCatalog: TrainingExerciseCatalogItem[] = [
-  {
-    slug: "barbell-row",
-    name: "Remo con barra",
-    category: "Espalda",
-    movementPattern: "horizontal_pull",
-    primaryMuscle: "dorsal",
-    secondaryMuscles: ["trapecio", "biceps"],
-    stimulusVector: "densidad",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 7.8,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "lat-pulldown",
-    name: "Jalon al pecho",
-    category: "Espalda",
-    movementPattern: "vertical_pull",
-    primaryMuscle: "dorsal",
-    secondaryMuscles: ["biceps"],
-    stimulusVector: "amplitud",
-    resistanceProfile: "cable",
-    isCompound: false,
-    equipment: "Polea",
-    cnsTaxMultiplier: 5.2,
-    recoveryTimeHours: 48,
-  },
-  {
-    slug: "incline-bench-press",
-    name: "Press inclinado",
-    category: "Pecho",
-    movementPattern: "horizontal_push",
-    primaryMuscle: "pectoral",
-    secondaryMuscles: ["deltoides-anterior", "triceps"],
-    stimulusVector: "fuerza_base",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 8.4,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "machine-fly",
-    name: "Aperturas en maquina",
-    category: "Pecho",
-    movementPattern: "horizontal_push",
-    primaryMuscle: "pectoral",
-    secondaryMuscles: ["deltoides-anterior"],
-    stimulusVector: "amplitud",
-    resistanceProfile: "machine",
-    isCompound: false,
-    equipment: "Maquina",
-    cnsTaxMultiplier: 3.8,
-    recoveryTimeHours: 48,
-  },
-  {
-    slug: "overhead-press",
-    name: "Press militar",
-    category: "Hombro",
-    movementPattern: "vertical_push",
-    primaryMuscle: "deltoides-anterior",
-    secondaryMuscles: ["triceps", "core"],
-    stimulusVector: "fuerza_base",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 8.1,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "lateral-raise",
-    name: "Elevacion lateral",
-    category: "Hombro",
-    movementPattern: "vertical_push",
-    primaryMuscle: "deltoides-lateral",
-    secondaryMuscles: ["trapecio"],
-    stimulusVector: "amplitud",
-    resistanceProfile: "free_weight",
-    isCompound: false,
-    equipment: "Mancuernas",
-    cnsTaxMultiplier: 2.9,
-    recoveryTimeHours: 48,
-  },
-  {
-    slug: "back-squat",
-    name: "Sentadilla trasera",
-    category: "Pierna",
-    movementPattern: "knee_dominant",
-    primaryMuscle: "cuadriceps",
-    secondaryMuscles: ["gluteo", "core"],
-    stimulusVector: "fuerza_base",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 9.4,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "romanian-deadlift",
-    name: "Peso muerto rumano",
-    category: "Pierna",
-    movementPattern: "hip_hinge",
-    primaryMuscle: "femoral",
-    secondaryMuscles: ["gluteo", "core"],
-    stimulusVector: "amplitud",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 8.7,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "leg-press",
-    name: "Prensa inclinada",
-    category: "Pierna",
-    movementPattern: "knee_dominant",
-    primaryMuscle: "cuadriceps",
-    secondaryMuscles: ["gluteo"],
-    stimulusVector: "densidad",
-    resistanceProfile: "machine",
-    isCompound: true,
-    equipment: "Maquina",
-    cnsTaxMultiplier: 6.8,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "hip-thrust",
-    name: "Hip thrust",
-    category: "Pierna",
-    movementPattern: "hip_hinge",
-    primaryMuscle: "gluteo",
-    secondaryMuscles: ["femoral", "core"],
-    stimulusVector: "densidad",
-    resistanceProfile: "free_weight",
-    isCompound: true,
-    equipment: "Barra",
-    cnsTaxMultiplier: 7.1,
-    recoveryTimeHours: 72,
-  },
-  {
-    slug: "barbell-curl",
-    name: "Curl con barra",
-    category: "Brazo",
-    movementPattern: "horizontal_pull",
-    primaryMuscle: "biceps",
-    secondaryMuscles: [],
-    stimulusVector: "amplitud",
-    resistanceProfile: "free_weight",
-    isCompound: false,
-    equipment: "Barra",
-    cnsTaxMultiplier: 2.6,
-    recoveryTimeHours: 48,
-  },
-  {
-    slug: "rope-pushdown",
-    name: "Pushdown en cuerda",
-    category: "Brazo",
-    movementPattern: "vertical_push",
-    primaryMuscle: "triceps",
-    secondaryMuscles: [],
-    stimulusVector: "densidad",
-    resistanceProfile: "cable",
-    isCompound: false,
-    equipment: "Polea",
-    cnsTaxMultiplier: 2.4,
-    recoveryTimeHours: 48,
-  },
-  {
-    slug: "heavy-bag-rounds",
-    name: "Saco de boxeo",
-    category: "Boxeo",
-    movementPattern: "locomotion_metabolic",
-    primaryMuscle: "core",
-    secondaryMuscles: ["deltoides-anterior", "pectoral"],
-    stimulusVector: "acondicionamiento",
-    resistanceProfile: "specific",
-    isCompound: false,
-    equipment: "Saco",
-    cnsTaxMultiplier: 6.1,
-    recoveryTimeHours: 36,
-  },
-];
+export const trainingExerciseCatalog: TrainingExerciseCatalogItem[] = exerciseCatalog;
 
-const defaultSetPresets: Record<string, Array<{ reps?: number; weightKg?: number; rpe?: number }>> = {
-  "barbell-row": [
-    { reps: 10, weightKg: 72.5, rpe: 8 },
-    { reps: 10, weightKg: 72.5, rpe: 8 },
-    { reps: 8, weightKg: 77.5, rpe: 9 },
-    { reps: 8, weightKg: 77.5, rpe: 9 },
-  ],
-  "lat-pulldown": [
-    { reps: 12, weightKg: 55, rpe: 8 },
-    { reps: 12, weightKg: 55, rpe: 8 },
-    { reps: 10, weightKg: 60, rpe: 9 },
-  ],
-  "incline-bench-press": [
-    { reps: 8, weightKg: 70, rpe: 8 },
-    { reps: 8, weightKg: 70, rpe: 8 },
-    { reps: 6, weightKg: 75, rpe: 9 },
-  ],
-  "machine-fly": [
-    { reps: 15, weightKg: 40, rpe: 8 },
-    { reps: 12, weightKg: 45, rpe: 9 },
-    { reps: 12, weightKg: 45, rpe: 9 },
-  ],
-  "overhead-press": [
-    { reps: 8, weightKg: 42.5, rpe: 8 },
-    { reps: 8, weightKg: 42.5, rpe: 8 },
-    { reps: 6, weightKg: 45, rpe: 9 },
-  ],
-  "lateral-raise": [
-    { reps: 15, weightKg: 10, rpe: 8 },
-    { reps: 15, weightKg: 10, rpe: 8 },
-    { reps: 12, weightKg: 12, rpe: 9 },
-  ],
-  "back-squat": [
-    { reps: 6, weightKg: 110, rpe: 8 },
-    { reps: 6, weightKg: 110, rpe: 8 },
-    { reps: 5, weightKg: 120, rpe: 9 },
-  ],
-  "romanian-deadlift": [
-    { reps: 8, weightKg: 90, rpe: 8 },
-    { reps: 8, weightKg: 90, rpe: 8 },
-    { reps: 8, weightKg: 95, rpe: 9 },
-  ],
-  "leg-press": [
-    { reps: 12, weightKg: 220, rpe: 8 },
-    { reps: 12, weightKg: 220, rpe: 8 },
-    { reps: 10, weightKg: 240, rpe: 9 },
-  ],
-  "hip-thrust": [
-    { reps: 10, weightKg: 120, rpe: 8 },
-    { reps: 10, weightKg: 120, rpe: 8 },
-    { reps: 8, weightKg: 130, rpe: 9 },
-  ],
-  "barbell-curl": [
-    { reps: 12, weightKg: 30, rpe: 8 },
-    { reps: 12, weightKg: 30, rpe: 8 },
-    { reps: 10, weightKg: 35, rpe: 9 },
-  ],
-  "rope-pushdown": [
-    { reps: 15, weightKg: 25, rpe: 8 },
-    { reps: 12, weightKg: 30, rpe: 9 },
-    { reps: 12, weightKg: 30, rpe: 9 },
-  ],
-  "heavy-bag-rounds": [{ rpe: 8 }, { rpe: 8 }, { rpe: 9 }, { rpe: 9 }, { rpe: 9 }],
-};
+/** Series de arranque sin peso inventado: el peso sale del historial o lo pone la persona. */
+function starterSets(slug: string): WorkoutDraftSet[] {
+  if (slug === "heavy-bag-rounds") return Array.from({ length: 5 }, () => ({ durationMinutes: 3, rpe: 8 }));
+  if (slug === "plank") return Array.from({ length: 3 }, () => ({ durationMinutes: 1, rpe: 8 }));
+  if (isTimed(slug)) return [{ durationMinutes: 20, rpe: 6 }];
+
+  return Array.from({ length: 3 }, () => ({ reps: findExercise(slug)?.isCompound ? 8 : 12, weightKg: 0, rpe: 8 }));
+}
 
 const defaultRecoveryInputs: TrainingRecoveryInputs = {
   sleepHours: 7.5,
@@ -291,7 +58,7 @@ function roundToOneDecimal(value: number) {
 }
 
 function buildTemplateEntry(slug: string, sequenceIndex: number, notes?: string) {
-  const setTargets = (defaultSetPresets[slug] ?? [{ reps: 10, weightKg: 40, rpe: 8 }]).map(
+  const setTargets = starterSets(slug).map(
     (set, setIndex) => ({
       setIndex: setIndex + 1,
       targetRepsMin: set.reps,
@@ -320,7 +87,7 @@ function buildTemplateEntry(slug: string, sequenceIndex: number, notes?: string)
 export const trainingTemplates: TrainingTemplateBlueprint[] = [
   {
     id: "pull-density",
-    name: "Pull densidad",
+    name: "Tracción",
     description: "Espalda pesada con mucho tonelaje y trabajo accesorio de biceps.",
     sessionKind: "strength",
     goal: "densidad y traccion horizontal",
@@ -332,7 +99,7 @@ export const trainingTemplates: TrainingTemplateBlueprint[] = [
   },
   {
     id: "push-hypertrophy",
-    name: "Push hipertrofia",
+    name: "Empuje",
     description: "Pecho y hombro con mezcla de fuerza base y trabajo de amplitud.",
     sessionKind: "strength",
     goal: "empuje y volumen de torso",
@@ -345,7 +112,7 @@ export const trainingTemplates: TrainingTemplateBlueprint[] = [
   },
   {
     id: "legs-strength",
-    name: "Legs fuerza",
+    name: "Pierna",
     description: "Pierna dominante en cuadriceps y cadena posterior.",
     sessionKind: "strength",
     goal: "fuerza base y cadena posterior",
@@ -358,7 +125,7 @@ export const trainingTemplates: TrainingTemplateBlueprint[] = [
   },
   {
     id: "boxing-cardio",
-    name: "Boxing cardio",
+    name: "Boxeo",
     description: "Rounds metabolicos con foco en capacidad de trabajo y descarga neural de fuerza estricta.",
     sessionKind: "conditioning",
     goal: "acondicionamiento y rounds de saco",
@@ -468,7 +235,7 @@ export function createEntryFromCatalog(slug: string) {
 
   return {
     ...exercise,
-    sets: defaultSetPresets[exercise.slug] ?? [{ reps: 10, weightKg: 40, rpe: 8 }],
+    sets: starterSets(exercise.slug),
   };
 }
 

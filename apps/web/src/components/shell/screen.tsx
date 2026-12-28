@@ -9,7 +9,7 @@ import { IconPerson } from "@/components/ui/icons";
 interface ScreenProps {
   title: string;
   eyebrow?: string | undefined;
-  /** Extra controls in the top-right, before the athlete avatar. */
+  /** Extra controls in the top-right, before the profile button. */
   actions?: ReactNode | undefined;
   /** Content pinned under the large title (e.g. a segmented control). */
   accessory?: ReactNode | undefined;
@@ -52,7 +52,7 @@ export function Screen({ title, eyebrow, actions, accessory, children }: ScreenP
           </span>
           <div className="flex items-center justify-end gap-2">
             {actions}
-            <AthleteButton />
+            <ProfileButton />
           </div>
         </div>
       </header>
@@ -71,18 +71,19 @@ export function Screen({ title, eyebrow, actions, accessory, children }: ScreenP
   );
 }
 
-function AthleteButton() {
-  const { selectedClient, setAthletesOpen } = useTraining();
-  const letters = initials(selectedClient?.fullName);
+function ProfileButton() {
+  const { data, pending, setProfileOpen } = useTraining();
+  const letters = initials(data.profile.name || undefined);
 
   return (
     <button
       type="button"
-      onClick={() => setAthletesOpen(true)}
-      aria-label={selectedClient ? `Atleta: ${selectedClient.fullName}` : "Elegir atleta"}
-      className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5ee2a8] to-[#0a8f5a] text-[13px] font-semibold text-white shadow-card"
+      onClick={() => setProfileOpen(true)}
+      aria-label={pending > 0 ? `Perfil. ${pending} cambios sin enviar` : "Perfil"}
+      className="pressable relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5ee2a8] to-[#0a8f5a] text-[13px] font-semibold text-white shadow-card"
     >
       {letters || <IconPerson size={18} strokeWidth={2} />}
+      {pending > 0 ? <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-ios-orange ring-2 ring-grouped" /> : null}
     </button>
   );
 }

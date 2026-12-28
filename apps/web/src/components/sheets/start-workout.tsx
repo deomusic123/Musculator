@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ProgressRing } from "@/components/charts/rings";
 import { Button } from "@/components/ui/button";
-import { InlineStepper } from "@/components/ui/controls";
-import { IconDrop, IconFlame, IconMoon, IconPlay } from "@/components/ui/icons";
+import { FieldRow, InlineStepper } from "@/components/ui/controls";
+import { IconMoon, IconPlay, IconScale } from "@/components/ui/icons";
 import { ListRow, ListSection, RowIcon } from "@/components/ui/list";
 import { Sheet } from "@/components/ui/sheet";
 import { useTraining } from "@/lib/store/training-store";
-import { clamp, formatNumber, formatVolume, readinessCopy } from "@/lib/training/metrics";
+import { clamp, formatNumber, formatVolume, muscleLabel, readinessCopy } from "@/lib/training/metrics";
+import { unlockSound } from "@/lib/ui/sound";
 
 /**
  * The one entry point to a live workout. If a workout is already running it
@@ -40,10 +41,11 @@ export function StartWorkoutButton({ label = "Empezar entrenamiento", block = tr
 
 function CheckInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
-  const { session, totals, analysis, startWorkout } = useTraining();
-  const readiness = readinessCopy[analysis.readiness.status];
+  const { session, totals, readiness, startWorkout } = useTraining();
+  const copy = readinessCopy[readiness.status];
 
   const begin = () => {
+    unlockSound();
     startWorkout();
     onOpenChange(false);
     router.push("/live");
@@ -53,7 +55,7 @@ function CheckInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (op
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Check-in"
+      title="Antes de empezar"
       footer={
         <Button size="lg" block icon={<IconPlay size={18} />} onClick={begin}>
           Empezar
@@ -62,39 +64,39 @@ function CheckInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (op
     >
       <div className="grid gap-6 pt-2">
         <div className="flex items-center gap-4 rounded-card bg-grouped-2 p-4 shadow-card">
-          <ProgressRing value={analysis.readiness.score / 100} color={readiness.color} size={84} stroke={10}>
-            <span className="numeric text-title2 font-bold">{analysis.readiness.score}</span>
+          <ProgressRing value={(readiness.score ?? 0) / 100} color={copy.color} size={84} stroke={10}>
+            <span className="numeric text-title2 font-bold">{readiness.score ?? "—"}</span>
           </ProgressRing>
           <div className="min-w-0">
-            <p className="text-caption1 font-semibold uppercase tracking-wide" style={{ color: readiness.color }}>
-              {readiness.label}
+            <p className="text-caption1 font-semibold uppercase tracking-wide" style={{ color: readiness.score === null ? "var(--label-2)" : copy.color }}>
+              {readiness.score === null ? "Cargá tu sueño" : copy.label}
             </p>
             <p className="mt-1 truncate text-title3 font-bold">{session.title}</p>
             <p className="text-subhead text-label-2">
-              {totals.exercises} ejercicios · {totals.sets} series · {formatVolume(totals.volume)}
+              {totals.exercises} ejercicios · {totals.sets} series{totals.volume > 0 ? ` · ${formatVolume(totals.volume)}` : ""}
             </p>
           </div>
         </div>
 
-        <ListSection
-          header="¿Cómo llegás hoy?"
-          footer="Ajusta el readiness y la recomendación de intensidad de la sesión."
-        >
-          <RecoveryRows />
+        {readiness.limiting ? (
+          <p className="rounded-group bg-[color-mix(in_srgb,var(--orange)_14%,transparent)] p-4 text-subhead">
+            <span className="font-semibold">{muscleLabel[readiness.limiting.muscle]}</span> está al {readiness.limiting.recovered}% de recuperación estimada. Bajá una o dos series ahí.
+          </p>
+        ) : null}
+
+        <ListSection header="¿Cómo llegás hoy?" footer="Con esto y tus entrenos anteriores se calcula tu preparación. Las molestias aparecen en el informe para tu entrenador.">
+          <DayRows />
         </ListSection>
       </div>
     </Sheet>
   );
 }
 
-function round2(value: number) {
-  return Math.round(value * 100) / 100;
-}
-
-/** Sleep / carbs / hydration steppers; rows for a ListSection. Shared by the check-in and Nutrition. */
-export function RecoveryRows() {
-  const { session, setRecovery } = useTraining();
-  const recovery = session.recoveryInputs;
+/** Sueño, peso y molestias del dia. Se usan antes de entrenar y en Hoy. */
+export function DayRows() {
+  const { day, weightKg, saveDay } = useTraining();
+  const sleep = day.sleepHours;
+  const weight = day.weightKg ?? weightKg;
 
   return (
     <>
@@ -104,57 +106,46 @@ export function RecoveryRows() {
             <IconMoon size={17} strokeWidth={2} />
           </RowIcon>
         }
-        title="Sueño"
-        subtitle={`${formatNumber(recovery.sleepHours)} h`}
+        title="Dormí"
+        subtitle={sleep === null ? "Sin cargar" : `${formatNumber(sleep)} h`}
         trailing={
           <InlineStepper
             label="sueño"
-            canDecrement={recovery.sleepHours > 0}
-            canIncrement={recovery.sleepHours < 12}
-            onDecrement={() => setRecovery({ sleepHours: clamp(recovery.sleepHours - 0.5, 0, 12) })}
-            onIncrement={() => setRecovery({ sleepHours: clamp(recovery.sleepHours + 0.5, 0, 12) })}
+            canDecrement={sleep === null || sleep > 0}
+            canIncrement={sleep === null || sleep < 14}
+            onDecrement={() => saveDay({ sleepHours: sleep === null ? 7 : clamp(sleep - 0.5, 0, 14) })}
+            onIncrement={() => saveDay({ sleepHours: sleep === null ? 7.5 : clamp(sleep + 0.5, 0, 14) })}
           />
         }
       />
       <ListRow
         leading={
-          <RowIcon color="var(--orange)">
-            <IconFlame size={17} strokeWidth={2} />
+          <RowIcon color="var(--blue)">
+            <IconScale size={17} strokeWidth={2} />
           </RowIcon>
         }
-        title="Carbohidratos"
-        subtitle={`${Math.round(recovery.carbsTargetRatio * 100)}% del objetivo`}
+        title="Peso"
+        subtitle={day.weightKg !== null ? `${formatNumber(day.weightKg, 1)} kg hoy` : weight ? `Último: ${formatNumber(weight, 1)} kg` : "Sin cargar"}
         trailing={
-          <InlineStepper
-            label="carbohidratos"
-            canDecrement={recovery.carbsTargetRatio > 0}
-            canIncrement={recovery.carbsTargetRatio < 1.5}
-            onDecrement={() => setRecovery({ carbsTargetRatio: round2(clamp(recovery.carbsTargetRatio - 0.05, 0, 1.5)) })}
-            onIncrement={() => setRecovery({ carbsTargetRatio: round2(clamp(recovery.carbsTargetRatio + 0.05, 0, 1.5)) })}
-          />
+          <span className="flex items-center gap-2">
+            <InlineStepper
+              label="peso"
+              onDecrement={() => saveDay({ weightKg: weight === null ? 75 : clamp(Math.round((weight - 0.1) * 10) / 10, 30, 300) })}
+              onIncrement={() => saveDay({ weightKg: weight === null ? 75 : clamp(Math.round((weight + 0.1) * 10) / 10, 30, 300) })}
+            />
+          </span>
         }
       />
-      <ListRow
-        leading={
-          <RowIcon color="var(--cyan)">
-            <IconDrop size={17} strokeWidth={2} />
-          </RowIcon>
-        }
-        title="Hidratación"
-        subtitle={`${Math.round(recovery.hydrationTargetRatio * 100)}% del objetivo`}
-        trailing={
-          <InlineStepper
-            label="hidratación"
-            canDecrement={recovery.hydrationTargetRatio > 0}
-            canIncrement={recovery.hydrationTargetRatio < 1.5}
-            onDecrement={() =>
-              setRecovery({ hydrationTargetRatio: round2(clamp(recovery.hydrationTargetRatio - 0.05, 0, 1.5)) })
-            }
-            onIncrement={() =>
-              setRecovery({ hydrationTargetRatio: round2(clamp(recovery.hydrationTargetRatio + 0.05, 0, 1.5)) })
-            }
-          />
-        }
+      <FieldRow
+        key={day.day}
+        label="Molestias"
+        placeholder="Ninguna"
+        maxLength={300}
+        defaultValue={day.pain ?? ""}
+        onBlur={(event) => {
+          const pain = event.target.value.trim() || null;
+          if (pain !== day.pain) saveDay({ pain });
+        }}
       />
     </>
   );

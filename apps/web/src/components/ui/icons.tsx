@@ -313,3 +313,51 @@ export function IconArrowUpRight(props: IconProps) {
     </Icon>
   );
 }
+
+export function IconCamera(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 8.5A2 2 0 015.5 6.500h2L9 4.500h6l1.500 2h2a2 2 0 012 2V17a2 2 0 01-2 2h-13a2 2 0 01-2-2z" /><circle cx="12" cy="12.700" r="3.600" />
+    </Icon>
+  );
+}
+
+export function IconChat(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4c-5 0-8.500 3.200-8.500 7.200 0 2.200 1.100 4.100 2.900 5.400L5.800 20l3.700-1.900c.8.2 1.600.300 2.500.300 5 0 8.500-3.200 8.500-7.200S17 4 12 4z" />
+    </Icon>
+  );
+}
+
+export function IconSend(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </Icon>
+  );
+}
+
+export function IconTrophy(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 4h8v5a4 4 0 01-8 0zM8 5.500H4.500V7A3.500 3.500 0 008 10.500M16 5.500h3.500V7A3.500 3.500 0 0116 10.500M12 13v4M8.500 20h7M10 17h4v3h-4z" />
+    </Icon>
+  );
+}
+
+export function IconScale(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8 10a5.500 5.500 0 018 0l-2 2h-4z" />
+    </Icon>
+  );
+}
+
+export function IconShare(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 15V4M8 7.500L12 3.500l4 4M6.500 11H6a1.500 1.500 0 00-1.500 1.500v6A1.500 1.500 0 006 20h12a1.500 1.500 0 001.500-1.500v-6A1.500 1.500 0 0018 11h-.5" />
+    </Icon>
+  );
+}

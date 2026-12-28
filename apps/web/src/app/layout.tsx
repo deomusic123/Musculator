@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
-import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
@@ -17,7 +16,7 @@ export const metadata: Metadata = {
     default: "Musculator",
     template: "%s · Musculator",
   },
-  description: "Entrenamiento, readiness y progreso de tus atletas, en una app.",
+  description: "Tu entrenador personal: rutinas, comidas y progreso.",
   applicationName: "Musculator",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -44,7 +43,6 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="es" className={inter.variable}>
       <body>
-        <RegisterServiceWorker />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

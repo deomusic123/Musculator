@@ -40,7 +40,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "pressable inline-flex select-none items-center justify-center whitespace-nowrap disabled:opacity-40",
+        "pressable inline-flex select-none items-center justify-center whitespace-nowrap disabled:opacity-40 [&>svg]:shrink-0",
         variants[variant],
         sizes[size],
         block && "w-full",

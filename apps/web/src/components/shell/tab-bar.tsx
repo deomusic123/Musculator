@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconDumbbell, IconLeaf, IconPlay, IconToday } from "@/components/ui/icons";
+import { IconChart, IconChat, IconDumbbell, IconLeaf, IconPlay, IconToday } from "@/components/ui/icons";
 import { useNow, useTraining } from "@/lib/store/training-store";
 import { formatDuration } from "@/lib/training/metrics";
 import { cn } from "@/lib/ui/cn";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/ui/cn";
 export const tabs = [
   { href: "/", label: "Hoy", Icon: IconToday },
   { href: "/train", label: "Entrenar", Icon: IconDumbbell },
+  { href: "/coach", label: "Coach", Icon: IconChat },
   { href: "/progress", label: "Progreso", Icon: IconChart },
   { href: "/nutrition", label: "Nutrición", Icon: IconLeaf },
 ] as const;
@@ -57,7 +58,7 @@ export function TabBar() {
       </AnimatePresence>
 
       <nav aria-label="Secciones" className="material hairline-t pb-safe">
-        <ul className="mx-auto grid h-[50px] max-w-[680px] grid-cols-4">
+        <ul className="mx-auto grid h-[50px] max-w-[680px] grid-cols-5">
           {tabs.map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);
 

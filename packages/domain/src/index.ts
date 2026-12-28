@@ -1,2 +1,4 @@
 export * from "./readiness";
 export * from "./training";
+export * from "./catalog";
+export * from "./coach";

@@ -4,16 +4,37 @@
  * - Page navigations: network-first, falling back to the cached page, then to the cached home.
  * - API calls are never cached: training data must always be fresh.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `musculator-static-${VERSION}`;
 const PAGE_CACHE = `musculator-pages-${VERSION}`;
-const APP_SHELL = ["/", "/train", "/progress", "/nutrition", "/live", "/manifest.webmanifest", "/icons/icon.svg"];
+const APP_SHELL = ["/", "/train", "/coach", "/progress", "/nutrition", "/live", "/report", "/manifest.webmanifest", "/icons/icon.svg"];
+
+/*
+ * Guarda las paginas y los archivos que usan, para que la primera vez sin señal ya funcione.
+ * De a una por vez y leyendo cada respuesta entera: en paralelo se traban las conexiones.
+ */
+async function precache() {
+  const pages = await caches.open(PAGE_CACHE);
+  const files = await caches.open(STATIC_CACHE);
+  const assets = new Set();
+
+  for (const path of APP_SHELL) {
+    const response = await fetch(path, { cache: "no-store" });
+    const body = await response.blob();
+    if (!response.ok || response.redirected) continue;
+    await pages.put(path, new Response(body, { headers: response.headers }));
+    if (!body.type.includes("text/html")) continue;
+    for (const asset of (await body.text()).match(/\/_next\/static\/[^"'\\\s<>]+/g) ?? []) assets.add(asset);
+  }
+
+  for (const asset of assets) {
+    if (!(await files.match(asset))) await files.add(asset).catch(() => undefined);
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(PAGE_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL))
+    precache()
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -49,7 +70,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
     return;
   }
 
@@ -74,7 +95,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          // Un pase a la pantalla de ingreso no es la pagina pedida: no se guarda.
+          if (response.ok && !response.redirected && url.pathname !== "/sign-in") {
             const copy = response.clone();
             caches.open(PAGE_CACHE).then((cache) => cache.put(request, copy));
           }

@@ -1,14 +1,14 @@
 import type {
-  ClientProfile,
   MovementPattern,
   MuscleGroupSlug,
   PersistedTrainingSessionSummary,
   ResistanceProfile,
   StimulusVector,
-  TrainingSessionAnalysis,
   TrainingSessionDraft,
   WorkoutDraftSet,
+  WorkoutRecord,
 } from "@musculator/contracts";
+import { findExercise } from "@musculator/domain";
 
 /* Pure derivations shared by every screen. No React, no I/O. */
 
@@ -67,6 +67,10 @@ export const muscleLabel: Record<MuscleGroupSlug, string> = {
   gluteo: "Glúteo",
   core: "Core",
   pantorrilla: "Pantorrilla",
+  "deltoides-posterior": "Deltoides posterior",
+  lumbar: "Lumbares",
+  aductores: "Aductores",
+  antebrazo: "Antebrazo",
 };
 
 export const readinessCopy = {
@@ -99,6 +103,11 @@ export function isConditioningSession(title: string) {
 
 export function formatNumber(value: number, maximumFractionDigits = value >= 100 ? 0 : 1) {
   return new Intl.NumberFormat("es-AR", { maximumFractionDigits }).format(value);
+}
+
+/** Un peso nunca se redondea a kilos enteros: 152,5 no es 153. */
+export function formatKg(value: number) {
+  return formatNumber(value, 2);
 }
 
 /** 12400 → "12,4 t"; 850 → "850 kg". */
@@ -183,7 +192,7 @@ export function describeSets(sets: WorkoutDraftSet[]) {
   const sameReps = sets.every((set) => set.reps === first.reps);
   const sameWeight = sets.every((set) => set.weightKg === first.weightKg);
   const reps = sameReps ? `${sets.length} × ${first.reps ?? 0}` : `${sets.length} series`;
-  const weight = sameWeight && first.weightKg ? ` · ${formatNumber(first.weightKg)} kg` : "";
+  const weight = sameWeight && first.weightKg ? ` · ${formatKg(first.weightKg)} kg` : "";
   const rpe = first.rpe ? ` · RPE ${first.rpe}` : "";
 
   return `${reps}${weight}${rpe}`;
@@ -199,7 +208,7 @@ export function adjustMetric(current: number | undefined, delta: number, options
 export function duplicateLastSet(sets: WorkoutDraftSet[]): WorkoutDraftSet[] {
   const last = sets[sets.length - 1];
 
-  return [...sets, last ? { ...last } : { reps: 10, weightKg: 40, rpe: 8 }];
+  return [...sets, last ? { ...last } : { reps: 10, weightKg: 0, rpe: 8 }];
 }
 
 /* --------------------------------------------------------------- History */
@@ -266,7 +275,7 @@ export function inferBiomechanicalAxes(history: PersistedTrainingSessionSummary[
       totals.horizontalPull += sumOf(session, ["trapecio", "dorsal"]) + (/remo|row|densidad/.test(title) ? session.totalSets * 0.4 : 0);
       totals.push += sumOf(session, ["pectoral", "triceps", "deltoides-anterior"]) + (/push|press|pecho|hombro/.test(title) ? session.totalSets * 0.45 : 0);
       totals.posteriorChain +=
-        sumOf(session, ["femoral", "gluteo", "core", "trapecio"]) + (/pierna|legs|posterior|deadlift|rumano|glute/.test(title) ? session.totalSets * 0.45 : 0);
+        sumOf(session, ["femoral", "gluteo", "lumbar"]) + (/pierna|legs|posterior|deadlift|rumano|glute/.test(title) ? session.totalSets * 0.45 : 0);
       totals.conditioning += isConditioningSession(session.title) ? Math.max(session.totalSets, 6) : 0;
     });
 
@@ -321,49 +330,6 @@ export function currentWeekStrip(history: PersistedTrainingSessionSummary[]) {
   });
 }
 
-/* --------------------------------------------------------------- Athlete */
-
-function extractMetric(notes: string | undefined, pattern: RegExp) {
-  const match = notes?.match(pattern);
-
-  if (!match?.[1]) return undefined;
-
-  const value = Number(match[1].replace(",", "."));
-
-  return Number.isFinite(value) ? value : undefined;
-}
-
-/** Biometrics are parsed from free-text notes until a dedicated profile table exists. */
-export function athleteBiometrics(client: ClientProfile | null) {
-  return {
-    age: extractMetric(client?.notes, /(\d{2})\s*(?:anos|años|a\b)/i),
-    heightM: extractMetric(client?.notes, /(1[.,][4-9]\d?)\s*m/i),
-    weightKg: extractMetric(client?.notes, /(\d{2,3}(?:[.,]\d)?)\s*kg/i),
-  };
-}
-
-export function mesocycleWeek(client: ClientProfile | null) {
-  if (!client) return 1;
-
-  return clamp(Math.ceil((Date.now() - new Date(client.createdAt).getTime()) / (7 * 86_400_000)), 1, 6);
-}
-
-/* ------------------------------------------------------------- Nutrition */
-
-export function energyEstimate(session: TrainingSessionDraft, analysis: TrainingSessionAnalysis, client: ClientProfile | null) {
-  const projected = Math.round(
-    2200 +
-      analysis.summary.totalSets * 22 +
-      analysis.summary.totalLoadKg * 0.05 +
-      session.recoveryInputs.carbsTargetRatio * 260 +
-      session.recoveryInputs.hydrationTargetRatio * 140,
-  );
-  const goal = client?.goal?.toLowerCase() ?? "";
-  const target = goal.includes("hipertrof") ? 3000 : goal.includes("fuerza") ? 2900 : 2700;
-
-  return { projected, target, progress: clamp(projected / target, 0, 1) };
-}
-
 export function aggregateFocusMuscles(history: PersistedTrainingSessionSummary[], limit = 4) {
   const totals = new Map<string, { name: string; sets: number; volume: number }>();
 
@@ -380,4 +346,31 @@ export function aggregateFocusMuscles(history: PersistedTrainingSessionSummary[]
     .sort((left, right) => right[1].volume - left[1].volume)
     .slice(0, limit)
     .map(([slug, value]) => ({ slug, ...value }));
+}
+
+/** Resumen de un entreno guardado, con todos los musculos que trabajo como principal. */
+export function summarizeRecord(record: WorkoutRecord): PersistedTrainingSessionSummary {
+  const sets = record.entries.flatMap((entry) => entry.sets);
+  const efforts = sets.flatMap((set) => (set.rpe ? [set.rpe] : []));
+  const muscles = new Map<string, { muscleSlug: string; muscleName: string; totalSets: number; totalLoadKg: number }>();
+
+  record.entries.forEach((entry) => {
+    const muscle = findExercise(entry.slug)?.primaryMuscle;
+    if (!muscle) return;
+    const current = muscles.get(muscle) ?? { muscleSlug: muscle, muscleName: muscleLabel[muscle], totalSets: 0, totalLoadKg: 0 };
+    current.totalSets += entry.sets.length;
+    current.totalLoadKg += entryVolume(entry.sets);
+    muscles.set(muscle, current);
+  });
+
+  return {
+    sessionId: record.id,
+    title: record.title,
+    startedAt: record.startedAt,
+    totalSets: sets.length,
+    totalLoadKg: entryVolume(sets),
+    peakRpe: Math.max(0, ...efforts),
+    averageRpe: efforts.length ? efforts.reduce((sum, value) => sum + value, 0) / efforts.length : 0,
+    topMuscles: Array.from(muscles.values()).sort((left, right) => right.totalSets - left.totalSets),
+  };
 }

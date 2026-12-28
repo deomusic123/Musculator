@@ -352,3 +352,34 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Barrido sobre la foto mientras se analiza. */
+.scan-line {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, #3ddc97 38%, transparent) 48%, #3ddc97 50%, transparent 51%);
+  animation: scan 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes scan {
+  from { transform: translateY(-48%); }
+  to { transform: translateY(48%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-line { animation: none; }
+}
+
+/* Informe en papel: blanco, sin barras ni botones. */
+@media print {
+  :root {
+    color-scheme: light;
+    --label: #000; --label-2: #444; --label-3: #999;
+    --bg: #fff; --bg-grouped: #fff; --bg-grouped-2: #fff;
+    --separator: #ccc; --fill-3: #eee; --fill-4: #f4f4f4; --tint: #0a8f5a;
+    --shadow-card: none;
+  }
+  .no-print { display: none !important; }
+  .avoid-break { break-inside: avoid; }
+  @page { margin: 14mm; }
+}

@@ -1,0 +1,402 @@
+"use client";
+
+import type { Meal, MealItem } from "@musculator/contracts";
+import { mealTotals } from "@musculator/domain";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ConfidenceBadge, type Confidence } from "@/components/ui/confidence";
+import { FieldRow, SearchField } from "@/components/ui/controls";
+import { IconPlus, IconTrash } from "@/components/ui/icons";
+import { ListRow, ListSection } from "@/components/ui/list";
+import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
+import { Sheet, SheetTextButton } from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/toast";
+import type { PlateResult } from "@/lib/server/ai/meal";
+import { newId, useTraining } from "@/lib/store/training-store";
+import { formatNumber } from "@/lib/training/metrics";
+import { photoToBase64, postJson } from "@/lib/ui/photo";
+
+type DraftItem = MealItem & { gramsMin?: number; gramsMax?: number; confidence?: Confidence };
+
+export interface MealDraft {
+  id: string;
+  day: string;
+  eatenAt: string;
+  name: string;
+  source: Meal["source"];
+  items: DraftItem[];
+  questions: string[];
+  photo?: { base64: string; preview: string };
+}
+
+const originLabel = { usda: "Tabla USDA", ia: "Estimado por IA", manual: "Cargado a mano" } as const;
+const round1 = (value: number) => Math.round(value * 10) / 10;
+
+function mealName(date: Date) {
+  const hour = date.getHours();
+
+  return hour < 11 ? "Desayuno" : hour < 15 ? "Almuerzo" : hour < 20 ? "Merienda" : "Cena";
+}
+
+/** Hora real si es hoy; mediodia si se carga otro dia. */
+function eatenAt(day: string, today: string) {
+  return (day === today ? new Date() : new Date(`${day}T12:00:00`)).toISOString();
+}
+
+/** Todo cambia en proporcion a los gramos. */
+function withGrams(item: DraftItem, grams: number): DraftItem {
+  const ratio = item.grams > 0 ? grams / item.grams : 0;
+  if (ratio === 0 || !Number.isFinite(ratio)) return item;
+
+  return { ...item, grams, kcal: Math.round(item.kcal * ratio), protein: round1(item.protein * ratio), carbs: round1(item.carbs * ratio), fat: round1(item.fat * ratio), fiber: round1(item.fiber * ratio) };
+}
+
+/** Abrir una comida: por foto, a mano o una ya guardada. */
+export function useMealSheet(day: string) {
+  const { today, removeDoc } = useTraining();
+  const toast = useToast();
+  const [draft, setDraft] = useState<MealDraft | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const attempt = useRef(0);
+
+  const analyze = async (photo: { base64: string; preview: string }, note = "") => {
+    const current = ++attempt.current;
+    setPreview(photo.preview);
+    try {
+      const plate = await postJson<PlateResult>("/api/ai/meal", { image: photo.base64, note });
+      if (current !== attempt.current) return;
+      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: plate.name, source: "photo", items: plate.items, questions: plate.questions, photo });
+      setSaved(false);
+    } catch (error) {
+      if (current === attempt.current) toast((error as Error).message, "error");
+    } finally {
+      if (current === attempt.current) setPreview(null);
+    }
+  };
+
+  const picker = usePhotoPicker((file) => {
+    photoToBase64(file)
+      .then((photo) => analyze(photo))
+      .catch((error: Error) => toast(error.message, "error"));
+  });
+  const close = () => {
+    attempt.current += 1;
+    setDraft(null);
+    setPreview(null);
+  };
+
+  return {
+    openPhoto: picker.open,
+    openManual: () => {
+      setSaved(false);
+      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [] });
+    },
+    openMeal: (meal: Meal) => {
+      setSaved(true);
+      setDraft({ ...meal, questions: [] });
+    },
+    element: (
+      <>
+        {picker.element}
+        <Sheet open={Boolean(preview)} onOpenChange={(open) => !open && close()} title="Reconociendo tu comida" size="large">
+          {preview ? <Analyzing preview={preview} text="Mirando qué hay y cuánto…" /> : null}
+        </Sheet>
+        {draft && !preview ? (
+          <MealEditor
+            key={draft.id}
+            draft={draft}
+            saved={saved}
+            onClose={close}
+            onAgain={(note) => draft.photo && void analyze(draft.photo, note)}
+            onDelete={() => {
+              removeDoc("meal", draft.id);
+              toast("Comida borrada");
+              close();
+            }}
+          />
+        ) : null}
+      </>
+    ),
+  };
+}
+
+function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (note: string) => void; onDelete: () => void }) {
+  const { saveMeal } = useTraining();
+  const toast = useToast();
+  const [name, setName] = useState(draft.name);
+  const [items, setItems] = useState(draft.items);
+  const [note, setNote] = useState("");
+  const [adding, setAdding] = useState(draft.items.length === 0);
+  const totals = mealTotals([{ ...draft, items }]);
+  const range = items.some((item) => item.gramsMin !== undefined)
+    ? {
+        low: Math.round(items.reduce((sum, item) => sum + (item.gramsMin !== undefined && item.grams > 0 ? (item.kcal * item.gramsMin) / item.grams : item.kcal), 0)),
+        high: Math.round(items.reduce((sum, item) => sum + (item.gramsMax !== undefined && item.grams > 0 ? (item.kcal * item.gramsMax) / item.grams : item.kcal), 0)),
+      }
+    : null;
+  const update = (index: number, next: DraftItem) => setItems((current) => current.map((item, position) => (position === index ? next : item)));
+
+  const save = () => {
+    saveMeal({
+      id: draft.id,
+      day: draft.day,
+      eatenAt: draft.eatenAt,
+      name: name.trim() || "Comida",
+      source: draft.source,
+      items: items.map(({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin }) => ({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin })),
+    });
+    toast(`${name.trim() || "Comida"} guardada: ${totals.kcal} kcal`);
+    onClose();
+  };
+
+  return (
+    <>
+      <Sheet
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={saved ? "Comida" : "Revisá y guardá"}
+        size="large"
+        leading={<SheetTextButton onClick={onClose}>Cancelar</SheetTextButton>}
+        trailing={
+          <SheetTextButton bold disabled={items.length === 0} onClick={save}>
+            Guardar
+          </SheetTextButton>
+        }
+      >
+        <div className="grid grid-cols-1 gap-6 pt-1">
+          <div className="overflow-hidden rounded-card bg-grouped-2 shadow-card">
+            {draft.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={draft.photo.preview} alt="Foto de la comida" className="max-h-[26dvh] w-full object-cover" />
+            ) : null}
+            <div className="grid gap-3 p-4">
+              <div>
+                <p className="numeric text-large-title font-bold leading-none">
+                  {formatNumber(totals.kcal, 0)} <span className="text-headline text-label-2">kcal</span>
+                </p>
+                {range && range.high > range.low ? (
+                  <p className="mt-1 text-footnote text-label-2">
+                    Por la foto, entre {formatNumber(range.low, 0)} y {formatNumber(range.high, 0)}. Ajustá los gramos si los sabés.
+                  </p>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Macro label="Proteína" value={totals.protein} />
+                <Macro label="Carbos" value={totals.carbs} />
+                <Macro label="Grasas" value={totals.fat} />
+              </div>
+            </div>
+          </div>
+
+          {draft.questions.length > 0 && draft.photo ? (
+            <section className="grid grid-cols-1 gap-3 rounded-card bg-tint-soft p-4">
+              <p className="text-headline font-semibold">Para afinar el cálculo</p>
+              <ul className="grid gap-1 text-subhead">
+                {draft.questions.map((question) => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+              <div className="flex gap-2">
+                <input
+                  value={note}
+                  maxLength={400}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="Escribí la respuesta"
+                  aria-label="Respuesta para afinar"
+                  className="h-11 w-0 min-w-0 flex-1 rounded-[12px] bg-grouped-2 px-3 text-body outline-none placeholder:text-label-3"
+                />
+                <Button className="px-4" disabled={!note.trim()} onClick={() => onAgain(note.trim())}>
+                  Recalcular
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
+          <ListSection>
+            <FieldRow label="Nombre" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+          </ListSection>
+
+          <section className="grid gap-2">
+            <h2 className="px-4 text-footnote uppercase tracking-[0.02em] text-label-2">Alimentos</h2>
+            {items.map((item, index) => (
+              <FoodCard key={`${item.name}-${index}`} item={item} onChange={(next) => update(index, next)} onRemove={() => setItems((current) => current.filter((_, position) => position !== index))} />
+            ))}
+            <Button variant="tinted" block icon={<IconPlus size={18} strokeWidth={2.4} />} onClick={() => setAdding(true)}>
+              Agregar alimento
+            </Button>
+          </section>
+
+          {saved ? (
+            <Button variant="destructive" block onClick={onDelete}>
+              Borrar comida
+            </Button>
+          ) : null}
+        </div>
+      </Sheet>
+      <FoodPicker open={adding} onClose={() => setAdding(false)} onPick={(item) => setItems((current) => [...current, item])} />
+    </>
+  );
+}
+
+function Macro({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-[12px] bg-fill-4 px-3 py-2">
+      <p className="text-caption1 text-label-2">{label}</p>
+      <p className="numeric text-headline font-bold">{value} g</p>
+    </div>
+  );
+}
+
+function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (item: DraftItem) => void; onRemove: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+
+  return (
+    <div className="grid gap-2.5 rounded-group bg-grouped-2 p-4 shadow-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-body font-semibold">{item.name}</p>
+          <p className="text-footnote text-label-2 tabular-nums">
+            {formatNumber(item.kcal, 0)} kcal · P {formatNumber(item.protein, 0)} · C {formatNumber(item.carbs, 0)} · G {formatNumber(item.fat, 0)}
+          </p>
+        </div>
+        <button type="button" aria-label={`Quitar ${item.name}`} onClick={onRemove} className="pressable -mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ios-red">
+          <IconTrash size={18} />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full bg-fill-3 px-2 py-0.5 text-caption1 font-medium text-label-2">{originLabel[item.origin]}</span>
+          {item.confidence ? <ConfidenceBadge value={item.confidence} /> : null}
+        </span>
+        <label className="flex items-center gap-1.5 rounded-[10px] bg-fill-3 px-3">
+          <input
+            aria-label={`Gramos de ${item.name}`}
+            inputMode="numeric"
+            value={text ?? String(Math.round(item.grams))}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => {
+              const next = event.target.value.replace(/\D/g, "").slice(0, 4);
+              setText(next);
+              if (Number(next) > 0) onChange(withGrams(item, Number(next)));
+            }}
+            onBlur={() => setText(null)}
+            className="numeric h-10 w-12 bg-transparent text-right text-headline font-bold outline-none"
+          />
+          <span className="text-subhead text-label-2">g</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+interface FoodRow {
+  id: number;
+  name: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  portion: number;
+}
+
+function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (item: DraftItem) => void }) {
+  const toast = useToast();
+  const [query, setQuery] = useState("");
+  const [foods, setFoods] = useState<FoodRow[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "offline">("loading");
+  const [custom, setCustom] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/foods?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error();
+          setFoods(((await response.json()) as { foods: FoodRow[] }).foods);
+          setState("ready");
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setState("offline");
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query]);
+
+  const pick = (food: FoodRow) => {
+    onPick(withGrams({ name: food.name, grams: 100, kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber, foodId: food.id, origin: "usda" }, food.portion));
+    toast(`${food.name}: ${food.portion} g`);
+    setQuery("");
+    onClose();
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()} title="Agregar alimento" size="large">
+      <div className="sticky top-0 z-10 -mx-4 bg-grouped px-4 pt-1 pb-3">
+        <SearchField value={query} onChange={setQuery} placeholder="Pollo, arroz, banana…" />
+      </div>
+      {custom ? (
+        <CustomFood
+          name={query}
+          onPick={(item) => {
+            onPick(item);
+            setCustom(false);
+            setQuery("");
+            onClose();
+          }}
+        />
+      ) : (
+        <div className="grid gap-6">
+          <ListSection footer={state === "offline" ? "Sin conexión: cargá el alimento a mano." : "Valores por 100 g de la tabla oficial USDA. Buscando en inglés aparecen más de 7.000."}>
+            <ListRow title={<span className="text-tint">Cargar a mano desde una etiqueta</span>} chevron={false} onClick={() => setCustom(true)} />
+            {state === "offline" ? null : foods.map((food) => <ListRow key={food.id} title={food.name} subtitle={`P ${formatNumber(food.protein)} · C ${formatNumber(food.carbs)} · G ${formatNumber(food.fat)}`} value={`${formatNumber(food.kcal, 0)} kcal`} chevron={false} onClick={() => pick(food)} />)}
+          </ListSection>
+          {state === "ready" && foods.length === 0 ? <p className="text-center text-subhead text-label-2">Sin resultados para “{query}”.</p> : null}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function CustomFood({ name: initial, onPick }: { name: string; onPick: (item: DraftItem) => void }) {
+  const toast = useToast();
+  const [name, setName] = useState(initial);
+  const [values, setValues] = useState({ grams: "", kcal: "", protein: "", carbs: "", fat: "" });
+  const read = (text: string) => Number(text.replace(",", ".") || "0");
+  const field = (key: keyof typeof values, label: string, unit: string) => (
+    <FieldRow label={label} inputMode="decimal" placeholder={unit} value={values[key]} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} />
+  );
+
+  const add = () => {
+    const [grams, kcal, protein, carbs, fat] = [read(values.grams), read(values.kcal), read(values.protein), read(values.carbs), read(values.fat)];
+    if (!name.trim() || !(grams > 0 && grams <= 5000) || !(kcal >= 0 && kcal <= 900) || [protein, carbs, fat].some((value) => !(value >= 0 && value <= 100))) {
+      toast("Completá nombre, gramos y valores por 100 g", "error");
+      return;
+    }
+    onPick(withGrams({ name: name.trim().slice(0, 120), grams: 100, kcal, protein, carbs, fat, fiber: 0, foodId: null, origin: "manual" }, grams));
+  };
+
+  return (
+    <div className="grid gap-6">
+      <ListSection header="Lo que comiste">
+        <FieldRow label="Nombre" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+        {field("grams", "Cantidad", "gramos")}
+      </ListSection>
+      <ListSection header="Cada 100 g, según la etiqueta">
+        {field("kcal", "Calorías", "kcal")}
+        {field("protein", "Proteína", "g")}
+        {field("carbs", "Carbos", "g")}
+        {field("fat", "Grasas", "g")}
+      </ListSection>
+      <Button size="lg" block onClick={add}>
+        Agregar
+      </Button>
+    </div>
+  );
+}

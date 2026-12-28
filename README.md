@@ -1,44 +1,30 @@
 # Musculator
 
-Musculator es una plataforma para seguimiento de nutricion de alta precision y entrenamiento biomecanico con soporte para ingesta asistida por IA.
+Entrenador personal en el teléfono, para una sola persona: entrenos, comidas, recuperación e informe para el entrenador.
 
-## Decisiones base
+## Cómo está hecho
 
-- Cliente inicial: Next.js como PWA con App Router y TypeScript.
-- Backend: Supabase como fuente de verdad para auth, base de datos, storage y edge functions.
-- Orquestacion externa: n8n para audio, transcripcion y pipelines de IA que no conviene acoplar al frontend.
-- Arquitectura: monorepo liviano con modulos de dominio compartidos y contratos tipados.
+- `apps/web`: Next.js instalable en el iPhone (PWA). Funciona sin señal: guarda en el teléfono y envía cuando vuelve la conexión.
+- `packages/contracts`: formas de los datos (Zod).
+- `packages/domain`: catálogo de ejercicios y todas las cuentas (progresión, 1RM, recuperación, calorías).
+- Datos: un archivo SQLite en el servidor. No hace falta ningún otro servicio.
+- IA: API de Claude. **La IA mira y el código calcula**: solo puede elegir ejercicios del catálogo, los pesos salen del historial y las calorías de la tabla USDA SR Legacy (dominio público). Lo que es estimación se muestra como estimación.
 
-## Estructura
+`supabase/`, `n8n/`, `roadmap.md` y `arquitectura_base.md` son de la versión anterior y ya no se usan.
 
-```text
-apps/
-  web/                # Cliente web y capa BFF para la PWA
-packages/
-  contracts/          # Esquemas Zod y contratos compartidos
-  domain/             # Logica pura del dominio
-supabase/
-  migrations/         # SQL versionado
-  seed.sql            # Seed de catalogos base
-n8n/
-  prompts/            # Prompts versionados
-  README.md           # Limites operativos del workflow
-```
+## Usarla en la PC
 
-## Arranque local
+Requiere Node 22.13 o más nuevo.
 
-1. Instalar dependencias con `npm install`.
-2. Crear `apps/web/.env.local` a partir de `apps/web/.env.example`.
-3. Ejecutar `npm run dev`.
+1. `npm install`
+2. Copiar `apps/web/.env.example` como `apps/web/.env.local` y completarlo.
+3. `npm run dev`
 
-## Scripts utiles
+## Verificar
 
-- `npm run dev`: levanta la PWA.
-- `npm run build`: compila la aplicacion web.
-- `npm run lint`: ejecuta lint sobre `apps/web`.
-- `npm run typecheck`: valida tipos en contratos, dominio y web.
+- `npm run lint`, `npm run typecheck`, `npm run build`
+- `npm test`: pruebas de las cuentas
 
-## Documentacion
+## Respaldo
 
-- Ver `arquitectura_base.md` para la arquitectura objetivo.
-- Ver `docs/env-policy.md` para la politica de secretos y variables.
+Todo está en `MUSCULATOR_DATA_DIR/musculator.db`. Para copiarlo con la app prendida: `sqlite3 musculator.db ".backup copia.db"`. Desde la app: Perfil > Descargar todos mis datos.

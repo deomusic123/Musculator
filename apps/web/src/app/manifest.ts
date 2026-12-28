@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Musculator",
     short_name: "Musculator",
-    description: "Entrenamiento, readiness y progreso de tus atletas.",
+    description: "Tu entrenador personal: rutinas, comidas y progreso.",
     lang: "es",
     start_url: "/",
     scope: "/",
@@ -22,7 +22,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Empezar entrenamiento", short_name: "Entrenar", url: "/live" },
-      { name: "Progreso", url: "/progress" },
+      { name: "Foto de comida", short_name: "Comida", url: "/nutrition" },
     ],
   };
 }

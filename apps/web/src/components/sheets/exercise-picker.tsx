@@ -8,23 +8,25 @@ import { ListRow, ListSection } from "@/components/ui/list";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useTraining } from "@/lib/store/training-store";
-import { stimulusLabel } from "@/lib/training/metrics";
+import { muscleLabel } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
 
 export const exerciseCategories = Array.from(new Set(trainingExerciseCatalog.map((exercise) => exercise.category)));
+
+const plain = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 export function useExerciseSearch() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
 
   const groups = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+    const normalized = plain(query.trim());
     const matches = trainingExerciseCatalog.filter((exercise) => {
       if (category && exercise.category !== category) return false;
       if (!normalized) return true;
 
-      return [exercise.name, exercise.primaryMuscle, exercise.equipment, exercise.category].some((value) =>
-        value.toLowerCase().includes(normalized),
+      return [exercise.name, muscleLabel[exercise.primaryMuscle], exercise.equipment, exercise.category].some((value) =>
+        plain(value).includes(normalized),
       );
     });
 
@@ -96,7 +98,7 @@ export function ExercisePickerSheet({
                   setQuery("");
                 }}
                 title={exercise.name}
-                subtitle={`${stimulusLabel[exercise.stimulusVector]} · ${exercise.equipment}`}
+                subtitle={`${muscleLabel[exercise.primaryMuscle]} · ${exercise.equipment}`}
                 trailing={
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-tint-soft text-tint">
                     <IconPlus size={16} strokeWidth={2.6} />

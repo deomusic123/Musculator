@@ -1,0 +1,425 @@
+import type { DayLog, Meal, MuscleGroupSlug, Profile, WorkoutDraftSet, WorkoutRecord } from "@musculator/contracts";
+import { findExercise, isTimed } from "./catalog";
+
+/*
+ * Las cuentas del entrenador. Todo es determinista: la IA lee estos numeros,
+ * nunca los inventa. Lo que es una estimacion se llama estimacion en pantalla.
+ */
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+const mean = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+
+export function dayKey(value: Date | string | number) {
+  const date = value instanceof Date ? value : new Date(value);
+
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/* ---------------------------------------------------------------- Fuerza */
+
+/**
+ * 1RM estimado con Epley, contando las repeticiones en reserva (10 - RPE).
+ * Por encima de 12 repeticiones totales deja de ser confiable y no se calcula.
+ */
+export function estimateOneRepMax(set: WorkoutDraftSet): number | null {
+  if (!set.weightKg || !set.reps) return null;
+  const toFailure = set.reps + (set.rpe ? clamp(10 - set.rpe, 0, 4) : 0);
+  if (toFailure > 12) return null;
+
+  return round1(toFailure === 1 ? set.weightKg : set.weightKg * (1 + toFailure / 30));
+}
+
+export interface ExercisePoint {
+  at: string;
+  oneRepMax: number | null;
+  topWeight: number;
+  topReps: number;
+  volume: number;
+  sets: WorkoutDraftSet[];
+}
+
+/** Historia de un ejercicio, de la mas vieja a la mas nueva. */
+export function exerciseHistory(records: WorkoutRecord[], slug: string): ExercisePoint[] {
+  return records
+    .flatMap((record) => {
+      const sets = record.entries.filter((entry) => entry.slug === slug).flatMap((entry) => entry.sets);
+      if (sets.length === 0) return [];
+      const topWeight = Math.max(...sets.map((set) => set.weightKg ?? 0));
+      const maxes = sets.map(estimateOneRepMax).filter((value): value is number => value !== null);
+
+      return [
+        {
+          at: record.startedAt,
+          oneRepMax: maxes.length ? Math.max(...maxes) : null,
+          topWeight,
+          topReps: Math.max(...sets.filter((set) => (set.weightKg ?? 0) === topWeight).map((set) => set.reps ?? 0)),
+          volume: sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0),
+          sets,
+        },
+      ];
+    })
+    .sort((left, right) => left.at.localeCompare(right.at));
+}
+
+export interface PersonalRecord {
+  slug: string;
+  name: string;
+  kind: "fuerza" | "peso" | "repeticiones";
+  value: number;
+  previous: number;
+}
+
+/** Marcas nuevas de un entreno contra todo lo anterior. La primera vez de un ejercicio no cuenta. */
+export function newRecords(before: WorkoutRecord[], current: WorkoutRecord): PersonalRecord[] {
+  return Array.from(new Set(current.entries.map((entry) => entry.slug))).flatMap((slug): PersonalRecord[] => {
+    const past = exerciseHistory(before, slug);
+    const now = exerciseHistory([current], slug)[0];
+    if (!now || past.length === 0) return [];
+    const name = findExercise(slug)?.name ?? slug;
+    const bestMax = Math.max(0, ...past.map((point) => point.oneRepMax ?? 0));
+    const bestWeight = Math.max(...past.map((point) => point.topWeight));
+
+    if (now.oneRepMax && bestMax && now.oneRepMax > bestMax) return [{ slug, name, kind: "fuerza", value: now.oneRepMax, previous: bestMax }];
+    if (now.topWeight > bestWeight && bestWeight > 0) return [{ slug, name, kind: "peso", value: now.topWeight, previous: bestWeight }];
+    if (bestWeight === 0 && now.topWeight === 0) {
+      const bestReps = Math.max(...past.map((point) => point.topReps));
+      if (now.topReps > bestReps && bestReps > 0) return [{ slug, name, kind: "repeticiones", value: now.topReps, previous: bestReps }];
+    }
+
+    return [];
+  });
+}
+
+/* ------------------------------------------------------------ Progresion */
+
+export interface Suggestion {
+  sets: WorkoutDraftSet[];
+  action: "subir" | "repetir" | "bajar" | "retomar" | "primera";
+  reason: string;
+  last: ExercisePoint | null;
+}
+
+export function repRange(slug: string, goal: Profile["goal"]): [number, number] {
+  if (!findExercise(slug)?.isCompound) return [10, 15];
+
+  return goal === "fuerza" ? [4, 6] : [6, 10];
+}
+
+export function weightStep(slug: string) {
+  const exercise = findExercise(slug);
+  if (!exercise) return 2.5;
+  if (exercise.equipment === "Mancuernas") return 2;
+  if (exercise.isCompound && exercise.category === "Pierna") return 5;
+
+  return 2.5;
+}
+
+const kg = (value: number) => `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })} kg`;
+const toStep = (value: number, step: number) => Math.max(step, Math.round(value / step) * step);
+
+/** Doble progresion: primero se completan las repeticiones, despues sube el peso. */
+export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now()): Suggestion {
+  const last = exerciseHistory(records, slug).at(-1) ?? null;
+  const [low, high] = repRange(slug, goal);
+
+  if (!last) {
+    return { sets: [], action: "primera", last, reason: `Primera vez: elegí un peso con el que llegues a ${low}-${high} repeticiones y te sobren 2.` };
+  }
+
+  if (isTimed(slug)) {
+    return { sets: last.sets.map((set) => ({ ...set })), action: "repetir", last, reason: "Mismo tiempo que la última vez." };
+  }
+
+  const step = weightStep(slug);
+  const days = (now - new Date(last.at).getTime()) / DAY;
+
+  if (last.topWeight === 0) {
+    return {
+      sets: last.sets.map((set) => ({ ...set, reps: (set.reps ?? low) + 1 })),
+      action: "subir",
+      last,
+      reason: "Una repetición más por serie que la última vez.",
+    };
+  }
+
+  if (days > 21) {
+    const weightKg = toStep(last.topWeight * 0.9, step);
+
+    return {
+      sets: last.sets.map((set) => ({ ...set, weightKg: Math.min(set.weightKg ?? 0, weightKg), rpe: 7 })),
+      action: "retomar",
+      last,
+      reason: `Pasaron ${Math.round(days)} días. Retomá con ${kg(weightKg)} (10% menos).`,
+    };
+  }
+
+  // Las series livianas de aproximacion no cuentan para decidir.
+  const work = last.sets.filter((set) => (set.weightKg ?? 0) >= last.topWeight * 0.9);
+  const effort = mean(work.flatMap((set) => (set.rpe ? [set.rpe] : []))) ?? 8;
+  const reps = work.map((set) => set.reps ?? 0);
+  const isWork = (set: WorkoutDraftSet) => (set.weightKg ?? 0) >= last.topWeight * 0.9;
+
+  if (Math.min(...reps) >= high && effort <= 9.5) {
+    const weightKg = last.topWeight + step;
+
+    return {
+      sets: last.sets.map((set) => (isWork(set) ? { ...set, weightKg, reps: low, rpe: 8 } : { ...set })),
+      action: "subir",
+      last,
+      reason: `Completaste ${high} repeticiones en todas las series: subí a ${kg(weightKg)}.`,
+    };
+  }
+
+  if ((mean(reps) ?? 0) < low && effort >= 9.5) {
+    const weightKg = Math.min(toStep(last.topWeight * 0.95, step), last.topWeight - step) || step;
+
+    return {
+      sets: last.sets.map((set) => (isWork(set) ? { ...set, weightKg: Math.max(weightKg, step), reps: low, rpe: 8 } : { ...set })),
+      action: "bajar",
+      last,
+      reason: `Quedaste abajo de ${low} repeticiones y al límite: bajá a ${kg(Math.max(weightKg, step))}.`,
+    };
+  }
+
+  return {
+    sets: last.sets.map((set) => (isWork(set) ? { ...set, reps: clamp((set.reps ?? low) + 1, low, Math.max(high, set.reps ?? 0)), rpe: 8 } : { ...set })),
+    action: "repetir",
+    last,
+    reason: `Mismo peso, buscá una repetición más. Subís cuando hagas ${high} en todas.`,
+  };
+}
+
+/* --------------------------------------------------------- Volumen y descanso */
+
+function eachMuscle(record: WorkoutRecord, visit: (muscle: MuscleGroupSlug, credit: number, set: WorkoutDraftSet) => void) {
+  record.entries.forEach((entry) => {
+    const exercise = findExercise(entry.slug);
+    if (!exercise || exercise.movementPattern === "locomotion_metabolic") return;
+    entry.sets.forEach((set) => {
+      if (set.rpe !== undefined && set.rpe < 6) return; // entrada en calor
+      visit(exercise.primaryMuscle, 1, set);
+      exercise.secondaryMuscles.forEach((muscle) => visit(muscle, 0.5, set));
+    });
+  });
+}
+
+/** Series efectivas por musculo entre dos fechas: 1 para el principal, 0,5 para los secundarios. */
+export function muscleSets(records: WorkoutRecord[], from: number, to: number) {
+  const totals = new Map<MuscleGroupSlug, number>();
+  records.forEach((record) => {
+    const at = new Date(record.startedAt).getTime();
+    if (at < from || at > to) return;
+    eachMuscle(record, (muscle, credit) => totals.set(muscle, (totals.get(muscle) ?? 0) + credit));
+  });
+
+  return totals;
+}
+
+export interface MuscleRecovery {
+  muscle: MuscleGroupSlug;
+  /** 0 a 100. Estimacion por series, esfuerzo y horas pasadas. */
+  recovered: number;
+  hoursLeft: number;
+  sets: number;
+  lastAt: string;
+}
+
+export function muscleRecovery(records: WorkoutRecord[], now = Date.now()): MuscleRecovery[] {
+  const result = new Map<MuscleGroupSlug, MuscleRecovery & { fresh: number }>();
+
+  records.forEach((record) => {
+    const hours = (now - new Date(record.startedAt).getTime()) / HOUR;
+    if (hours < 0 || hours > 24 * 7) return;
+    const load = new Map<MuscleGroupSlug, { sets: number; effort: number }>();
+    eachMuscle(record, (muscle, credit, set) => {
+      const current = load.get(muscle) ?? { sets: 0, effort: 0 };
+      current.sets += credit;
+      current.effort += credit * (set.rpe ?? 8);
+      load.set(muscle, current);
+    });
+    load.forEach(({ sets, effort }, muscle) => {
+      const intensity = 0.7 + 0.3 * clamp((effort / sets - 6) / 4, 0, 1);
+      const needed = clamp(24 + 5 * sets * intensity, 24, 96);
+      const fatigue = Math.max(0, 1 - hours / needed) * Math.min(1, sets / 6);
+      const current = result.get(muscle) ?? { muscle, recovered: 100, hoursLeft: 0, sets: 0, lastAt: record.startedAt, fresh: 1 };
+      current.fresh *= 1 - fatigue;
+      current.recovered = Math.round(current.fresh * 100);
+      current.hoursLeft = Math.max(current.hoursLeft, Math.round(needed - hours), 0);
+      current.sets += sets;
+      if (record.startedAt > current.lastAt) current.lastAt = record.startedAt;
+      result.set(muscle, current);
+    });
+  });
+
+  return Array.from(result.values(), ({ muscle, recovered, hoursLeft, sets, lastAt }) => ({ muscle, recovered, hoursLeft, sets, lastAt })).sort(
+    (left, right) => left.recovered - right.recovered,
+  );
+}
+
+export interface Readiness {
+  /** null = no hay datos suficientes para decir algo honesto. */
+  score: number | null;
+  status: "green" | "amber" | "red";
+  muscles: number | null;
+  sleep: number | null;
+  limiting: MuscleRecovery | null;
+}
+
+/** Que tan listo estas para el plan de hoy: 60% musculos que vas a usar, 40% sueño. */
+export function realReadiness(records: WorkoutRecord[], plannedSlugs: string[], sleepHours: number | null, now = Date.now()): Readiness {
+  const recovery = muscleRecovery(records, now);
+  const planned = new Map<MuscleGroupSlug, number>();
+  plannedSlugs.forEach((slug) => {
+    const exercise = findExercise(slug);
+    if (!exercise) return;
+    planned.set(exercise.primaryMuscle, (planned.get(exercise.primaryMuscle) ?? 0) + 1);
+  });
+  const weight = Array.from(planned.values()).reduce((sum, value) => sum + value, 0);
+  const muscles =
+    records.length === 0 || weight === 0
+      ? null
+      : Math.round(Array.from(planned).reduce((sum, [muscle, value]) => sum + value * (recovery.find((item) => item.muscle === muscle)?.recovered ?? 100), 0) / weight);
+  const sleep = sleepHours === null ? null : Math.round(clamp((sleepHours - 4) / 3.5, 0, 1) * 100);
+  const score = muscles !== null && sleep !== null ? Math.round(muscles * 0.6 + sleep * 0.4) : (muscles ?? sleep);
+  const limiting = recovery.find((item) => planned.has(item.muscle) && item.recovered < 70) ?? null;
+
+  return { score, status: score === null || score >= 75 ? "green" : score >= 50 ? "amber" : "red", muscles, sleep, limiting };
+}
+
+/* ------------------------------------------------------------- Nutricion */
+
+export interface NutritionTargets {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  waterMl: number;
+  maintenance: number;
+}
+
+const activityFactor = { baja: 1.4, media: 1.55, alta: 1.75 } as const;
+const goalFactor = { volumen: 1.1, mantenimiento: 1, definicion: 0.82, fuerza: 1.05 } as const;
+
+/** Mifflin-St Jeor por actividad y objetivo. Null si falta un dato del perfil. */
+export function nutritionTargets(profile: Profile, currentWeight: number | null, now = new Date()): NutritionTargets | null {
+  const weight = currentWeight ?? profile.weightKg;
+  if (!weight || !profile.heightCm || !profile.birthYear || !profile.sex) return null;
+  const age = now.getFullYear() - profile.birthYear;
+  const basal = 10 * weight + 6.25 * profile.heightCm - 5 * age + (profile.sex === "m" ? 5 : -161);
+  const maintenance = Math.round((basal * activityFactor[profile.activity]) / 10) * 10;
+  const kcal = Math.round((maintenance * goalFactor[profile.goal]) / 10) * 10;
+  const protein = Math.round(weight * (profile.goal === "definicion" ? 2.2 : 1.8));
+  const fat = Math.round(weight * (profile.goal === "definicion" ? 0.8 : 0.9));
+
+  return { kcal, protein, fat, carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)), waterMl: Math.round((weight * 35) / 100) * 100, maintenance };
+}
+
+export function mealTotals(meals: Meal[]) {
+  const total = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+  meals.forEach((meal) =>
+    meal.items.forEach((item) => {
+      total.kcal += item.kcal;
+      total.protein += item.protein;
+      total.carbs += item.carbs;
+      total.fat += item.fat;
+      total.fiber += item.fiber;
+    }),
+  );
+
+  return { kcal: Math.round(total.kcal), protein: Math.round(total.protein), carbs: Math.round(total.carbs), fat: Math.round(total.fat), fiber: Math.round(total.fiber) };
+}
+
+export function latestWeight(days: DayLog[]) {
+  return days.filter((day) => day.weightKg !== null).sort((left, right) => right.day.localeCompare(left.day))[0]?.weightKg ?? null;
+}
+
+/** Kilos por semana, por regresion lineal. Pide 4 pesajes repartidos en 10 dias o mas. */
+export function weightTrend(days: DayLog[]) {
+  const points = days.filter((day) => day.weightKg !== null).map((day) => ({ x: new Date(`${day.day}T12:00:00`).getTime() / DAY, y: day.weightKg! }));
+  if (points.length < 4) return null;
+  const xs = points.map((point) => point.x);
+  if (Math.max(...xs) - Math.min(...xs) < 10) return null;
+  const mx = mean(xs)!;
+  const my = mean(points.map((point) => point.y))!;
+  const slope = points.reduce((sum, point) => sum + (point.x - mx) * (point.y - my), 0) / points.reduce((sum, point) => sum + (point.x - mx) ** 2, 0);
+
+  return Math.round(slope * 7 * 100) / 100;
+}
+
+/* ----------------------------------------------------------------- Ficha */
+
+export interface DossierInput {
+  profile: Profile;
+  workouts: WorkoutRecord[];
+  meals: Meal[];
+  days: DayLog[];
+}
+
+/** Resumen de un periodo. Lo leen el informe para el entrenador y la IA. */
+export function buildDossier({ profile, workouts, meals, days }: DossierInput, weeks = 8, now = Date.now()) {
+  const from = now - weeks * 7 * DAY;
+  const inRange = workouts.filter((record) => new Date(record.startedAt).getTime() >= from && new Date(record.startedAt).getTime() <= now);
+  const fromKey = dayKey(from);
+  const rangeDays = days.filter((day) => day.day >= fromKey);
+  const weight = latestWeight(days);
+  const targets = nutritionTargets(profile, weight, new Date(now));
+
+  const byDay = new Map<string, Meal[]>();
+  meals.filter((meal) => meal.day >= fromKey).forEach((meal) => byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal]));
+  const dayTotals = Array.from(byDay.values(), mealTotals);
+  const avg = (key: "kcal" | "protein" | "carbs" | "fat") => {
+    const value = mean(dayTotals.map((total) => total[key]));
+    return value === null ? null : Math.round(value);
+  };
+
+  const recent = muscleSets(workouts, now - 28 * DAY, now);
+  const lastWeek = muscleSets(workouts, now - 7 * DAY, now);
+  const slugs = Array.from(new Set(inRange.flatMap((record) => record.entries.map((entry) => entry.slug))));
+  const sleep = mean(rangeDays.flatMap((day) => (day.sleepHours === null ? [] : [day.sleepHours])));
+  const minutes = mean(inRange.flatMap((record) => (record.durationSeconds ? [record.durationSeconds / 60] : [])));
+
+  return {
+    weeks,
+    from: fromKey,
+    to: dayKey(now),
+    profile,
+    weightKg: weight ?? profile.weightKg,
+    weightTrendPerWeek: weightTrend(rangeDays),
+    sessions: inRange.length,
+    sessionsPerWeek: round1(inRange.length / weeks),
+    averageMinutes: minutes === null ? null : Math.round(minutes),
+    muscles: Array.from(recent, ([muscle, sets]) => ({ muscle, setsPerWeek: round1(sets / 4), lastWeek: lastWeek.get(muscle) ?? 0 })).sort((left, right) => right.setsPerWeek - left.setsPerWeek),
+    exercises: slugs
+      .map((slug) => {
+        const points = exerciseHistory(inRange, slug);
+        const maxes = points.flatMap((point) => (point.oneRepMax ? [point.oneRepMax] : []));
+        const first = maxes[0] ?? null;
+        const best = maxes.length ? Math.max(...maxes) : null;
+
+        return {
+          slug,
+          name: findExercise(slug)?.name ?? slug,
+          sessions: points.length,
+          lastTopSet: { weightKg: points.at(-1)!.topWeight, reps: points.at(-1)!.topReps },
+          firstOneRepMax: first,
+          lastOneRepMax: maxes.at(-1) ?? null,
+          bestOneRepMax: best,
+          changePercent: first && maxes.length > 1 ? round1(((maxes.at(-1)! - first) / first) * 100) : null,
+        };
+      })
+      .sort((left, right) => right.sessions - left.sessions),
+    nutrition: { targets, daysLogged: dayTotals.length, kcal: avg("kcal"), protein: avg("protein"), carbs: avg("carbs"), fat: avg("fat") },
+    sleep: { average: sleep === null ? null : round1(sleep), daysLogged: rangeDays.filter((day) => day.sleepHours !== null).length },
+    pains: rangeDays.filter((day) => day.pain).map((day) => ({ day: day.day, note: day.pain! })),
+    recovery: muscleRecovery(workouts, now),
+  };
+}
+
+export type Dossier = ReturnType<typeof buildDossier>;

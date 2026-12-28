@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "npm@10.9.2",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.13.0"
   },
   "workspaces": [
     "apps/*",
@@ -13,10 +13,12 @@
   "scripts": {
     "dev": "npm run dev --workspace @musculator/web",
     "build": "npm run build --workspace @musculator/web",
+    "test": "tsx --test packages/domain/src/coach.test.ts",
     "lint": "npm run lint --workspace @musculator/web",
     "typecheck": "npm run typecheck --workspace @musculator/contracts && npm run typecheck --workspace @musculator/domain && npm run typecheck --workspace @musculator/web"
   },
   "devDependencies": {
+    "tsx": "^4.23.16",
     "typescript": "^5.8.3"
   }
 }
