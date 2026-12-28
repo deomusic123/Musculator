@@ -170,7 +170,7 @@ function ProfileForm({ open, onClose }: { open: boolean; onClose: () => void }) 
 function Choice({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="grid gap-1.5">
-      <h2 className="px-4 text-footnote uppercase tracking-[0.02em] text-label-2">{label}</h2>
+      <h2 className="px-1 section-title">{label}</h2>
       {children}
     </section>
   );

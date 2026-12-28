@@ -25,7 +25,7 @@ export function SignInForm() {
   return (
     <form onSubmit={submit} className="grid gap-4">
       <input type="text" name="username" autoComplete="username" defaultValue="musculator" hidden readOnly />
-      <div className="overflow-hidden rounded-group bg-grouped-2 shadow-card">
+      <div className="overflow-hidden rounded-full bg-grouped-2 shadow-card">
         <label htmlFor="password" className="sr-only">
           Clave
         </label>
@@ -36,7 +36,7 @@ export function SignInForm() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Clave"
-          className="h-[52px] w-full bg-transparent px-4 text-body text-label outline-none placeholder:text-label-3"
+          className="h-[58px] w-full bg-transparent px-6 text-body text-label outline-none placeholder:text-label-3"
           required
         />
       </div>

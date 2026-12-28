@@ -68,7 +68,7 @@ export function LineChart({ points, unit, label, color = "var(--tint)" }: { poin
       <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       {points.length <= 14 ? points.map((item, index) => <circle key={item.at} cx={x(index)} cy={y(item.value)} r="2" fill={color} />) : null}
       <line x1={x(active)} x2={x(active)} y1={PAD.top - 8} y2={HEIGHT - PAD.bottom} stroke="var(--label-3)" strokeWidth="0.75" />
-      <circle cx={x(active)} cy={y(point.value)} r="4.5" fill={color} stroke="var(--bg-grouped-2)" strokeWidth="2" />
+      <circle cx={x(active)} cy={y(point.value)} r="4.5" fill={color} stroke="var(--bg-solid)" strokeWidth="2" />
       <text x={labelX} y={12} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--label)">
         {formatNumber(point.value, 1)} {unit} · {shortDate(point.at)}
       </text>

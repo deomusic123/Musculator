@@ -5,8 +5,9 @@ import { useState } from "react";
 import { ProgressRing } from "@/components/charts/rings";
 import { Button } from "@/components/ui/button";
 import { FieldRow, InlineStepper } from "@/components/ui/controls";
-import { IconMoon, IconPlay, IconScale } from "@/components/ui/icons";
-import { ListRow, ListSection, RowIcon } from "@/components/ui/list";
+import { IconPlay } from "@/components/ui/icons";
+import { ListRow, ListSection } from "@/components/ui/list";
+import { Thumb } from "@/components/ui/object";
 import { Sheet } from "@/components/ui/sheet";
 import { useTraining } from "@/lib/store/training-store";
 import { clamp, formatNumber, formatVolume, muscleLabel, readinessCopy } from "@/lib/training/metrics";
@@ -23,7 +24,7 @@ export function StartWorkoutButton({ label = "Empezar entrenamiento", block = tr
 
   if (live) {
     return (
-      <Button size="lg" block={block} icon={<IconPlay size={18} />} onClick={() => router.push("/live")}>
+      <Button size="lg" className="relative" block={block} icon={<IconPlay size={18} />} onClick={() => router.push("/live")}>
         Continuar entrenamiento
       </Button>
     );
@@ -31,7 +32,7 @@ export function StartWorkoutButton({ label = "Empezar entrenamiento", block = tr
 
   return (
     <>
-      <Button size="lg" block={block} icon={<IconPlay size={18} />} onClick={() => setOpen(true)}>
+      <Button size="lg" className="relative" block={block} onClick={() => setOpen(true)}>
         {label}
       </Button>
       <CheckInSheet open={open} onOpenChange={setOpen} />
@@ -57,7 +58,7 @@ function CheckInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (op
       onOpenChange={onOpenChange}
       title="Antes de empezar"
       footer={
-        <Button size="lg" block icon={<IconPlay size={18} />} onClick={begin}>
+        <Button size="lg" block onClick={begin}>
           Empezar
         </Button>
       }
@@ -65,15 +66,15 @@ function CheckInSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (op
       <div className="grid gap-6 pt-2">
         <div className="flex items-center gap-4 rounded-card bg-grouped-2 p-4 shadow-card">
           <ProgressRing value={(readiness.score ?? 0) / 100} color={copy.color} size={84} stroke={10}>
-            <span className="numeric text-title2 font-bold">{readiness.score ?? "—"}</span>
+            <span className="big-number text-[28px]">{readiness.score ?? "—"}</span>
           </ProgressRing>
           <div className="min-w-0">
-            <p className="text-caption1 font-semibold uppercase tracking-wide" style={{ color: readiness.score === null ? "var(--label-2)" : copy.color }}>
+            <p className="text-subhead font-semibold" style={{ color: readiness.score === null ? "var(--label-2)" : copy.color }}>
               {readiness.score === null ? "Cargá tu sueño" : copy.label}
             </p>
-            <p className="mt-1 truncate text-title3 font-bold">{session.title}</p>
+            <p className="truncate text-title3 font-semibold tracking-[-0.03em]">{session.title}</p>
             <p className="text-subhead text-label-2">
-              {totals.exercises} ejercicios · {totals.sets} series{totals.volume > 0 ? ` · ${formatVolume(totals.volume)}` : ""}
+              {totals.exercises} ejercicios, {totals.sets} series{totals.volume > 0 ? `, ${formatVolume(totals.volume)}` : ""}
             </p>
           </div>
         </div>
@@ -102,9 +103,7 @@ export function DayRows() {
     <>
       <ListRow
         leading={
-          <RowIcon color="var(--indigo)">
-            <IconMoon size={17} strokeWidth={2} />
-          </RowIcon>
+          <Thumb name="cama" />
         }
         title="Dormí"
         subtitle={sleep === null ? "Sin cargar" : `${formatNumber(sleep)} h`}
@@ -120,9 +119,7 @@ export function DayRows() {
       />
       <ListRow
         leading={
-          <RowIcon color="var(--blue)">
-            <IconScale size={17} strokeWidth={2} />
-          </RowIcon>
+          <Thumb name="balanza" />
         }
         title="Peso"
         subtitle={day.weightKg !== null ? `${formatNumber(day.weightKg, 1)} kg hoy` : weight ? `Último: ${formatNumber(weight, 1)} kg` : "Sin cargar"}

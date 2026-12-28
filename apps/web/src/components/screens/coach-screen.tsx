@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Screen } from "@/components/shell/screen";
 import { IconButton } from "@/components/ui/button";
-import { IconSend, IconSparkles, IconTrash } from "@/components/ui/icons";
+import { IconChevronLeft, IconSend, IconTrash } from "@/components/ui/icons";
+import { ObjectImage } from "@/components/ui/object";
 import { ActionSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useTraining } from "@/lib/store/training-store";
@@ -17,6 +19,7 @@ interface Message {
 const questions = ["¿Cómo vengo este mes?", "¿Qué entreno hoy y por qué?", "¿Estoy comiendo lo que necesito?", "Me estanqué en un ejercicio, ¿qué hago?"];
 
 export function CoachScreen() {
+  const router = useRouter();
   const toast = useToast();
   const { data, loaded, refresh } = useTraining();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -78,6 +81,13 @@ export function CoachScreen() {
   return (
     <Screen
       title="Coach"
+      profile={false}
+      glow={messages.length === 0 ? "#1d6a4a" : undefined}
+      leading={
+        <IconButton label="Volver" onClick={() => router.push("/")}>
+          <IconChevronLeft size={20} strokeWidth={2.4} />
+        </IconButton>
+      }
       actions={
         messages.length > 0 ? (
           <IconButton label="Borrar conversación" disabled={busy} onClick={() => setClearing(true)}>
@@ -88,15 +98,15 @@ export function CoachScreen() {
     >
       {messages.length === 0 ? (
         <div className="grid gap-5">
-          <div className="grid gap-2 rounded-card bg-grouped-2 p-5 shadow-card">
-            <IconSparkles size={26} className="text-tint" />
-            <p className="text-title3 font-bold">Preguntale a tu entrenador</p>
-            <p className="text-subhead text-label-2">Responde con tus entrenos, comidas, sueño y lesiones cargados. No reemplaza a un médico ni a un kinesiólogo.</p>
+          <div className="grid gap-2">
+            <ObjectImage name="mancuernas" className="mx-auto h-[190px] w-full" />
+            <p className="big-number mt-2 text-[38px] !leading-[1.05]">Preguntale a tu entrenador</p>
+            <p className="text-body text-label-2">Responde con tus entrenos, comidas, sueño y lesiones cargados. No reemplaza a un médico ni a un kinesiólogo.</p>
             {loaded && !data.ai.enabled ? <p className="text-subhead font-semibold">Falta activar la IA con la clave en el servidor.</p> : null}
           </div>
           <div className="grid gap-2">
             {questions.map((question) => (
-              <button key={question} type="button" onClick={() => void send(question)} className="pressable rounded-group bg-grouped-2 px-4 py-3 text-left text-body text-tint shadow-card">
+              <button key={question} type="button" onClick={() => void send(question)} className="pressable min-h-[52px] rounded-[22px] bg-grouped-2 px-4 py-3 text-left text-callout font-[560] tracking-[-0.015em] shadow-card">
                 {question}
               </button>
             ))}
@@ -108,8 +118,8 @@ export function CoachScreen() {
             <li key={index} className={cn("flex", message.role === "user" && "justify-end")}>
               <p
                 className={cn(
-                  "max-w-[86%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-body",
-                  message.role === "user" ? "rounded-br-[6px] bg-tint text-tint-contrast" : "rounded-bl-[6px] bg-grouped-2 shadow-card",
+                  "max-w-[86%] whitespace-pre-wrap break-words rounded-[24px] px-4 py-3 text-body",
+                  message.role === "user" ? "white-tile rounded-br-[8px]" : "rounded-bl-[8px] bg-grouped-2 shadow-card",
                 )}
               >
                 {message.content.replace(/\*\*/g, "") || <span className="animate-pulse text-label-2">Mirando tus datos…</span>}
@@ -118,16 +128,16 @@ export function CoachScreen() {
           ))}
         </ol>
       )}
-      <div ref={bottom} className="h-16 scroll-mb-[160px]" />
+      <div ref={bottom} className="h-2 scroll-mb-[110px]" />
 
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void send(text);
         }}
-        className="material hairline-t fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+50px)] z-30"
+        className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-b from-transparent to-bg to-45% pt-8 pb-[max(env(safe-area-inset-bottom),14px)]"
       >
-        <div className="mx-auto flex max-w-[680px] items-end gap-2 px-4 py-2">
+        <div className="mx-auto flex max-w-[680px] items-end gap-2 px-5">
           <textarea
             ref={box}
             rows={1}
@@ -140,9 +150,9 @@ export function CoachScreen() {
               event.target.style.height = "auto";
               event.target.style.height = `${Math.min(event.target.scrollHeight, 130)}px`;
             }}
-            className="min-h-10 min-w-0 flex-1 resize-none rounded-[20px] bg-fill-3 px-4 py-2 text-body text-label outline-none placeholder:text-label-2"
+            className="material-thick min-h-[52px] min-w-0 flex-1 resize-none rounded-[26px] px-5 py-[15px] shadow-card text-body text-label outline-none placeholder:text-label-2"
           />
-          <button type="submit" aria-label="Enviar" disabled={busy || !text.trim()} className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tint text-tint-contrast disabled:opacity-40">
+          <button type="submit" aria-label="Enviar" disabled={busy || !text.trim()} className="pressable flex white-button h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full disabled:opacity-40">
             <IconSend size={20} strokeWidth={2.4} />
           </button>
         </div>

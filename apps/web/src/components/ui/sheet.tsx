@@ -20,7 +20,6 @@ interface SheetProps {
   /** "large" fills the screen like a full iOS page sheet; "auto" hugs its content. */
   size?: "auto" | "large" | undefined;
   footer?: ReactNode | undefined;
-  dark?: boolean | undefined;
   children: ReactNode;
 }
 
@@ -39,7 +38,6 @@ export function Sheet({
   trailing,
   size = "auto",
   footer,
-  dark,
   children,
 }: SheetProps) {
   const dragControls = useDragControls();
@@ -65,7 +63,7 @@ export function Sheet({
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/40"
+                className="fixed inset-0 z-50 bg-black/60"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -79,10 +77,7 @@ export function Sheet({
                   onOpenChange(false);
                 }
               }}
-              className={cn(
-                "fixed inset-0 z-50 flex items-end justify-center outline-none md:items-center md:p-6",
-                dark && "theme-dark",
-              )}
+              className="fixed inset-0 z-50 flex items-end justify-center outline-none md:items-center md:p-6"
             >
               <motion.div
                 drag="y"
@@ -96,21 +91,21 @@ export function Sheet({
                 exit={{ y: "100%" }}
                 transition={sheetSpring}
                 className={cn(
-                  "relative flex w-full flex-col overflow-hidden rounded-t-[14px] bg-grouped text-label shadow-float md:max-w-[540px] md:rounded-[14px]",
+                  "relative flex w-full flex-col overflow-hidden sheet-surface rounded-t-[34px] text-label shadow-float md:max-w-[540px] md:rounded-[34px]",
                   size === "large"
                     ? "h-[calc(100dvh-env(safe-area-inset-top)-10px)] md:h-[min(88dvh,820px)]"
                     : "max-h-[calc(100dvh-env(safe-area-inset-top)-10px)] md:max-h-[88dvh]",
                 )}
               >
                 <div onPointerDown={startDrag} className="shrink-0 touch-none select-none">
-                  <div className="flex justify-center pt-[5px] pb-1">
-                    <span className="h-[5px] w-9 rounded-full bg-label-3" />
+                  <div className="flex justify-center pt-2 pb-1.5">
+                    <span className="h-[5px] w-9 rounded-full bg-fill" />
                   </div>
-                  <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-2">
+                  <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 pb-3">
                     <div className="flex justify-start">{leading}</div>
                     <Dialog.Title
                       className={cn(
-                        "max-w-[60vw] truncate text-center text-headline font-semibold",
+                        "max-w-[56vw] truncate text-center text-[18px] font-semibold tracking-[-0.025em]",
                         hideTitle && "sr-only",
                       )}
                     >
@@ -120,9 +115,9 @@ export function Sheet({
                       {trailing ?? (
                         <Dialog.Close
                           aria-label="Cerrar"
-                          className="pressable flex h-[30px] w-[30px] items-center justify-center rounded-full bg-fill-3 text-label-2"
+                          className="pressable flex h-[42px] w-[42px] items-center justify-center rounded-full bg-fill-3 text-label shadow-card"
                         >
-                          <IconClose size={14} strokeWidth={2.6} />
+                          <IconClose size={17} strokeWidth={2.4} />
                         </Dialog.Close>
                       )}
                     </div>
@@ -136,12 +131,12 @@ export function Sheet({
                   )}
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(env(safe-area-inset-bottom),20px)]">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(env(safe-area-inset-bottom),20px)]">
                   {children}
                 </div>
 
                 {footer ? (
-                  <div className="material hairline-t shrink-0 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
+                  <div className="shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
                     {footer}
                   </div>
                 ) : null}
@@ -200,7 +195,6 @@ interface ActionSheetProps {
   message?: string | undefined;
   actions: ActionSheetAction[];
   cancelLabel?: string | undefined;
-  dark?: boolean | undefined;
 }
 
 /** iOS action sheet: grouped choices plus a separate Cancel button. */
@@ -211,7 +205,6 @@ export function ActionSheet({
   message,
   actions,
   cancelLabel = "Cancelar",
-  dark,
 }: ActionSheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -220,7 +213,7 @@ export function ActionSheet({
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-[60] bg-black/40"
+                className="fixed inset-0 z-[60] bg-black/60"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -233,10 +226,7 @@ export function ActionSheet({
                   onOpenChange(false);
                 }
               }}
-              className={cn(
-                "fixed inset-0 z-[60] flex items-end justify-center px-2 pb-[max(env(safe-area-inset-bottom),8px)] outline-none md:items-center",
-                dark && "theme-dark",
-              )}
+              className="fixed inset-0 z-[60] flex items-end justify-center px-2 pb-[max(env(safe-area-inset-bottom),8px)] outline-none md:items-center"
             >
               <motion.div
                 initial={{ y: "110%" }}
@@ -245,7 +235,7 @@ export function ActionSheet({
                 transition={sheetSpring}
                 className="grid w-full max-w-[420px] gap-2"
               >
-                <div className="material-thick overflow-hidden rounded-[14px] text-center">
+                <div className="material-thick overflow-hidden rounded-[28px] text-center shadow-card">
                   {title || message ? (
                     <div className="hairline-b px-4 py-3.5">
                       {title ? (
@@ -270,7 +260,7 @@ export function ActionSheet({
                         action.onSelect();
                       }}
                       className={cn(
-                        "row-press block h-[57px] w-full text-title3",
+                        "row-press block h-[57px] w-full text-body font-[560]",
                         index < actions.length - 1 && "hairline-b",
                         action.destructive ? "text-ios-red" : "text-tint",
                         action.bold && "font-semibold",
@@ -280,7 +270,7 @@ export function ActionSheet({
                     </button>
                   ))}
                 </div>
-                <Dialog.Close className="row-press h-[57px] w-full rounded-[14px] bg-elevated text-title3 font-semibold text-tint">
+                <Dialog.Close className="row-press h-[57px] w-full rounded-full bg-elevated text-body font-semibold text-label shadow-card">
                   {cancelLabel}
                 </Dialog.Close>
               </motion.div>

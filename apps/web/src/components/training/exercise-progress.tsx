@@ -22,7 +22,7 @@ export function ExerciseProgress({ slug }: { slug: string }) {
         <section className="grid gap-3 rounded-card bg-grouped-2 p-4 shadow-card">
           <div>
             <p className="text-subhead text-label-2">Mejor máximo estimado a 1 repetición</p>
-            <p className="numeric text-title1 font-bold">{formatNumber(best, 1)} kg</p>
+            <p className="big-number mt-2 text-[52px]">{formatNumber(best, 1)}<span className="ml-1.5 text-[20px] font-[560] text-label-2">kg</span></p>
           </div>
           {maxes.length > 1 ? <LineChart points={maxes} unit="kg" label="Máximo estimado" /> : <p className="text-footnote text-label-2">Con otra sesión aparece el gráfico.</p>}
         </section>

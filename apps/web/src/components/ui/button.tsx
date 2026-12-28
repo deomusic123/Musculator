@@ -6,17 +6,17 @@ type Variant = "filled" | "tinted" | "gray" | "plain" | "destructive";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
-  filled: "bg-tint text-tint-contrast",
-  tinted: "bg-tint-soft text-tint",
-  gray: "bg-fill-3 text-label",
+  filled: "white-button",
+  tinted: "bg-fill-3 text-label shadow-card",
+  gray: "bg-fill-3 text-label shadow-card",
   plain: "bg-transparent text-tint",
   destructive: "bg-[color-mix(in_srgb,var(--red)_14%,transparent)] text-ios-red",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3.5 text-subhead font-semibold rounded-full gap-1.5",
-  md: "h-11 px-5 text-body font-semibold rounded-[12px] gap-2",
-  lg: "h-[52px] px-6 text-body font-semibold rounded-[14px] gap-2",
+  sm: "h-[38px] px-4 text-subhead font-semibold rounded-full gap-1.5",
+  md: "h-12 px-5 text-callout font-semibold rounded-full gap-2",
+  lg: "h-[58px] px-6 text-body font-semibold rounded-full gap-2",
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -100,7 +100,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function IconButton({
   label,
   tone = "gray",
-  size = 32,
+  size = 42,
   className,
   children,
   type = "button",
@@ -114,8 +114,8 @@ export function IconButton({
       style={{ width: size, height: size }}
       className={cn(
         "pressable inline-flex shrink-0 items-center justify-center rounded-full disabled:opacity-40",
-        tone === "gray" && "bg-fill-3 text-label-2",
-        tone === "tint" && "bg-tint-soft text-tint",
+        tone === "gray" && "bg-fill-3 text-label shadow-card",
+        tone === "tint" && "bg-fill-3 text-label shadow-card",
         tone === "plain" && "text-tint",
         className,
       )}

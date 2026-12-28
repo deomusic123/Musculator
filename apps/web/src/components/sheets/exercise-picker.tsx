@@ -5,11 +5,13 @@ import { useMemo, useState } from "react";
 import { SearchField } from "@/components/ui/controls";
 import { IconPlus } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { Thumb } from "@/components/ui/object";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useTraining } from "@/lib/store/training-store";
 import { muscleLabel } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
+import { gearFor } from "@/lib/ui/objects";
 
 export const exerciseCategories = Array.from(new Set(trainingExerciseCatalog.map((exercise) => exercise.category)));
 
@@ -40,7 +42,7 @@ export function useExerciseSearch() {
 
 export function CategoryChips({ value, onChange }: { value: string | null; onChange: (value: string | null) => void }) {
   return (
-    <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+    <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
       {[null, ...exerciseCategories].map((name) => {
         const active = value === name;
 
@@ -50,8 +52,8 @@ export function CategoryChips({ value, onChange }: { value: string | null; onCha
             type="button"
             onClick={() => onChange(name)}
             className={cn(
-              "pressable h-8 shrink-0 rounded-full px-3.5 text-subhead font-medium",
-              active ? "bg-label text-bg" : "bg-fill-3 text-label",
+              "pressable h-10 shrink-0 rounded-full px-4 text-subhead font-[560]",
+              active ? "white-tile" : "bg-fill-3 text-label",
             )}
           >
             {name ?? "Todos"}
@@ -66,19 +68,17 @@ export function CategoryChips({ value, onChange }: { value: string | null; onCha
 export function ExercisePickerSheet({
   open,
   onOpenChange,
-  dark,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  dark?: boolean | undefined;
 }) {
   const { addExercise } = useTraining();
   const toast = useToast();
   const { query, setQuery, category, setCategory, groups } = useExerciseSearch();
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Agregar ejercicio" size="large" dark={dark}>
-      <div className="sticky top-0 z-10 -mx-4 grid gap-3 bg-grouped px-4 pt-1 pb-3">
+    <Sheet open={open} onOpenChange={onOpenChange} title="Agregar ejercicio" size="large">
+      <div className="sticky top-0 z-10 -mx-5 grid gap-3 bg-[#20262c] px-5 pt-1 pb-3">
         <SearchField value={query} onChange={setQuery} placeholder="Ejercicio, músculo o equipo" />
         <CategoryChips value={category} onChange={setCategory} />
       </div>
@@ -97,10 +97,11 @@ export function ExercisePickerSheet({
                   onOpenChange(false);
                   setQuery("");
                 }}
+                leading={<Thumb name={gearFor(exercise.slug)} />}
                 title={exercise.name}
                 subtitle={`${muscleLabel[exercise.primaryMuscle]} · ${exercise.equipment}`}
                 trailing={
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-tint-soft text-tint">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-fill-3 shadow-card">
                     <IconPlus size={16} strokeWidth={2.6} />
                   </span>
                 }

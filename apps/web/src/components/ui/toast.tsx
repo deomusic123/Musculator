@@ -51,13 +51,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={{ y: -80, opacity: 0, scale: 0.9 }}
               transition={{ type: "spring", damping: 26, stiffness: 340 }}
-              className="pointer-events-auto flex max-w-[420px] items-center gap-2.5 rounded-full bg-[#1c1c1e]/95 py-2.5 pr-5 pl-3 text-left text-subhead font-medium text-white shadow-float backdrop-blur-xl"
+              className="pointer-events-auto flex max-w-[420px] items-center gap-2.5 rounded-full bg-[#2b323a]/95 py-2.5 pr-5 pl-3 text-left text-subhead font-medium text-white shadow-float backdrop-blur-xl"
             >
               <span
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
                 style={{
                   background:
-                    current.tone === "error" ? "#ff453a" : current.tone === "info" ? "#0a84ff" : "#30d158",
+                    current.tone === "error" ? "#d9483b" : current.tone === "info" ? "#5b9bf0" : "#1f8a5c",
                 }}
               >
                 {current.tone === "error" ? (

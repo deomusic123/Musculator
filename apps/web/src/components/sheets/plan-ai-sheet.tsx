@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { TextAreaRow } from "@/components/ui/controls";
 import { IconSparkles } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { Thumb } from "@/components/ui/object";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { PlanResult } from "@/lib/server/ai/training";
 import { useTraining } from "@/lib/store/training-store";
+import { gearFor } from "@/lib/ui/objects";
 import { postJson } from "@/lib/ui/photo";
 
 const ideas = ["Pecho y tríceps, 50 minutos", "Pierna sin sentadilla", "Lo que más me falte esta semana", "Algo corto, 30 minutos"];
@@ -72,6 +74,7 @@ export function PlanAiSheet({ open, onOpenChange, onUsed }: { open: boolean; onO
             {plan.exercises.map((item) => (
               <ListRow
                 key={item.slug}
+                leading={<Thumb name={gearFor(item.slug)} />}
                 title={findExercise(item.slug)?.name ?? item.slug}
                 subtitle={item.reason}
                 value={`${item.sets} × ${item.reps}${isTimed(item.slug) ? " min" : ""}`}
@@ -86,7 +89,7 @@ export function PlanAiSheet({ open, onOpenChange, onUsed }: { open: boolean; onO
           </ListSection>
           <div className="flex flex-wrap gap-2">
             {ideas.map((idea) => (
-              <button key={idea} type="button" onClick={() => setRequest(idea)} className="pressable rounded-full bg-fill-3 px-3.5 py-2 text-subhead">
+              <button key={idea} type="button" onClick={() => setRequest(idea)} className="pressable h-11 rounded-full bg-fill-3 px-4 text-subhead font-[560] shadow-card">
                 {idea}
               </button>
             ))}

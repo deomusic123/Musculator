@@ -4,7 +4,7 @@
  * - Page navigations: network-first, falling back to the cached page, then to the cached home.
  * - API calls are never cached: training data must always be fresh.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const STATIC_CACHE = `musculator-static-${VERSION}`;
 const PAGE_CACHE = `musculator-pages-${VERSION}`;
 const APP_SHELL = ["/", "/train", "/coach", "/progress", "/nutrition", "/live", "/report", "/manifest.webmanifest", "/icons/icon.svg"];
@@ -27,7 +27,9 @@ async function precache() {
     for (const asset of (await body.text()).match(/\/_next\/static\/[^"'\\\s<>]+/g) ?? []) assets.add(asset);
   }
 
-  for (const asset of assets) {
+  // Todos los objetos, para que sin señal no falte ninguna imagen (1,8 MB, una sola vez).
+  const gear = await fetch("/gear/lista.json", { cache: "no-store" }).then((response) => response.json()).catch(() => []);
+  for (const asset of [...assets, ...gear]) {
     if (!(await files.match(asset))) await files.add(asset).catch(() => undefined);
   }
 }

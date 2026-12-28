@@ -2,16 +2,18 @@
 
 import { dayKey, mealTotals } from "@musculator/domain";
 import { useMemo, useState } from "react";
-import { MeterBar } from "@/components/charts/body-charts";
-import { ProgressRing } from "@/components/charts/rings";
+import { ObjectBars } from "@/components/charts/object-bars";
 import { Screen } from "@/components/shell/screen";
 import { useMealSheet } from "@/components/sheets/meal-sheet";
 import { Button, IconButton } from "@/components/ui/button";
 import { InlineStepper } from "@/components/ui/controls";
-import { IconCamera, IconChevronLeft, IconChevronRight, IconDrop, IconPlus } from "@/components/ui/icons";
-import { Card, ListRow, ListSection, RowIcon, SectionTitle } from "@/components/ui/list";
+import { IconCamera, IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
+import { ListRow, ListSection, SectionTitle } from "@/components/ui/list";
+import { ObjectImage, Thumb } from "@/components/ui/object";
 import { useTraining } from "@/lib/store/training-store";
 import { capitalize, formatNumber, formatTime } from "@/lib/training/metrics";
+import { cn } from "@/lib/ui/cn";
+import { foodPicture, glowFor } from "@/lib/ui/objects";
 
 const shift = (day: string, amount: number) => {
   const date = new Date(`${day}T12:00:00`);
@@ -40,65 +42,60 @@ export function NutritionScreen() {
   const logged = week.filter((item) => item.kcal > 0);
   const scale = Math.max(targets?.kcal ?? 0, ...week.map((item) => item.kcal), 1);
 
-  if (!today) return <Screen title="Nutrición">{null}</Screen>;
+  if (!today) return <Screen title="Comida">{null}</Screen>;
 
-  const title = isToday ? "Hoy" : current === shift(today, -1) ? "Ayer" : capitalize(new Date(`${current}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "short" }));
+  const title = isToday ? "Comida de hoy" : current === shift(today, -1) ? "Ayer" : capitalize(new Date(`${current}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric" }).replace(",", ""));
+
+  const last = [...meals].sort((left, right) => left.eatenAt.localeCompare(right.eatenAt)).at(-1);
+  const picture = last ? foodPicture(last.name, ...last.items.map((item) => item.name)) : "plato-vacio";
 
   return (
-    <Screen title="Nutrición">
-      <div className="grid gap-3">
-        <div className="flex items-center justify-between px-1">
-          <IconButton label="Día anterior" size={40} onClick={() => setPicked(shift(current, -1))}>
+    <Screen
+      title={title}
+      glow={glowFor(picture)}
+      actions={
+        <>
+          <IconButton label="Día anterior" onClick={() => setPicked(shift(current, -1))}>
             <IconChevronLeft size={20} strokeWidth={2.4} />
           </IconButton>
-          <p className="text-headline font-semibold">{title}</p>
-          <IconButton label="Día siguiente" size={40} disabled={isToday} onClick={() => setPicked(shift(current, 1) === today ? null : shift(current, 1))}>
+          <IconButton label="Día siguiente" disabled={isToday} onClick={() => setPicked(shift(current, 1) === today ? null : shift(current, 1))}>
             <IconChevronRight size={20} strokeWidth={2.4} />
           </IconButton>
+        </>
+      }
+    >
+      <section>
+        <ObjectImage name={picture} className="mx-auto -mt-2 mb-3 h-[min(27dvh,230px)] w-full" />
+        <p className="big-number -ml-1 text-[84px]">
+          {formatNumber(totals.kcal, 0)}
+          <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">kcal</span>
+        </p>
+        {targets && left !== null ? (
+          <p className="mt-2 text-body font-[560] tracking-[-0.012em]">
+            {left >= 0 ? `Te quedan ${formatNumber(left, 0)}.` : `Te pasaste por ${formatNumber(-left, 0)}.`} <span className="font-normal text-label-2">Objetivo {formatNumber(targets.kcal, 0)}.</span>
+          </p>
+        ) : (
+          <button type="button" onClick={() => setProfileOpen(true)} className="pressable mt-2 text-left text-body font-[560] tracking-[-0.012em]">
+            Completá tu perfil <span className="font-normal text-label-2">para calcular tu objetivo.</span>
+          </button>
+        )}
+        <div className="mt-4 grid grid-cols-3 gap-1.5">
+          <Macro label="Proteína" value={totals.protein} target={targets?.protein} main />
+          <Macro label="Carbos" value={totals.carbs} target={targets?.carbs} />
+          <Macro label="Grasas" value={totals.fat} target={targets?.fat} />
         </div>
-
-        <Card className="grid gap-5">
-          <div className="flex items-center gap-5">
-            <ProgressRing value={targets ? totals.kcal / targets.kcal : 0} color="var(--ring-energy)" size={124} stroke={14}>
-              <span className="numeric text-title1 font-bold leading-none">{formatNumber(totals.kcal, 0)}</span>
-              <span className="mt-1 text-caption1 text-label-2">kcal</span>
-            </ProgressRing>
-            <div className="min-w-0 flex-1">
-              {targets && left !== null ? (
-                <>
-                  <p className="text-subhead text-label-2">{left >= 0 ? "Te quedan" : "Te pasaste por"}</p>
-                  <p className="numeric text-title1 font-bold">{formatNumber(Math.abs(left), 0)}</p>
-                  <p className="text-subhead text-label-2">de {formatNumber(targets.kcal, 0)} kcal</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-subhead text-label-2">Completá tu perfil para calcular tus objetivos.</p>
-                  <Button size="sm" variant="tinted" className="mt-2" onClick={() => setProfileOpen(true)}>
-                    Completar
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <MacroBar label="Proteína" value={totals.protein} target={targets?.protein} color="var(--blue)" />
-            <MacroBar label="Carbos" value={totals.carbs} target={targets?.carbs} color="var(--orange)" />
-            <MacroBar label="Grasas" value={totals.fat} target={targets?.fat} color="var(--purple)" />
-          </div>
-        </Card>
-
-        <div className="grid grid-cols-[1.4fr_1fr] gap-3">
+        <div className="mt-2.5 grid grid-cols-[1.4fr_1fr] gap-2.5">
           <Button size="lg" icon={<IconCamera size={21} />} onClick={sheet.openPhoto}>
             Foto de comida
           </Button>
-          <Button size="lg" variant="tinted" icon={<IconPlus size={18} strokeWidth={2.4} />} onClick={sheet.openManual}>
+          <Button size="lg" variant="gray" onClick={sheet.openManual}>
             A mano
           </Button>
         </div>
-      </div>
+      </section>
 
       <ListSection header="Comidas">
-        {meals.length === 0 ? <ListRow title="Sin comidas cargadas" disabled /> : null}
+        {meals.length === 0 ? <ListRow leading={<Thumb name="plato-vacio" />} title="Todavía no cargaste ninguna" /> : null}
         {[...meals]
           .sort((left, right) => left.eatenAt.localeCompare(right.eatenAt))
           .map((meal) => {
@@ -107,58 +104,50 @@ export function NutritionScreen() {
             return (
               <ListRow
                 key={meal.id}
+                chevron={false}
                 onClick={() => sheet.openMeal(meal)}
+                leading={<Thumb name={foodPicture(meal.name, ...meal.items.map((item) => item.name))} />}
                 title={meal.name}
-                subtitle={`${isToday ? `${formatTime(meal.eatenAt)} · ` : ""}P ${total.protein} · C ${total.carbs} · G ${total.fat}`}
-                value={`${formatNumber(total.kcal, 0)} kcal`}
+                subtitle={`${isToday ? `${formatTime(meal.eatenAt)}, ` : ""}${formatNumber(total.protein, 0)} g de proteína`}
+                value={
+                  <>
+                    {formatNumber(total.kcal, 0)} <span className="text-subhead font-normal text-label-2">kcal</span>
+                  </>
+                }
               />
             );
           })}
-      </ListSection>
-
-      {isToday ? (
-        <ListSection header="Agua">
+        {isToday ? (
           <ListRow
-            leading={
-              <RowIcon color="var(--cyan)">
-                <IconDrop size={17} strokeWidth={2} />
-              </RowIcon>
-            }
-            title={`${formatNumber(day.waterMl / 1000, 2)} litros`}
-            subtitle={targets ? `Objetivo ${formatNumber(targets.waterMl / 1000, 1)} litros` : "Cada toque suma un vaso de 250 ml"}
+            leading={<Thumb name="botella" />}
+            title={`Agua, ${formatNumber(day.waterMl / 1000, 2)} L`}
+            subtitle={targets ? `Objetivo ${formatNumber(targets.waterMl / 1000, 1)} L` : "Cada toque, un vaso"}
             trailing={<InlineStepper label="agua" canDecrement={day.waterMl > 0} onDecrement={() => saveDay({ waterMl: Math.max(0, day.waterMl - 250) })} onIncrement={() => saveDay({ waterMl: Math.min(15000, day.waterMl + 250) })} />}
           />
-        </ListSection>
-      ) : null}
+        ) : null}
+      </ListSection>
 
-      <section className="grid gap-2">
+      <section className="grid gap-2.5">
         <SectionTitle>Últimos 7 días</SectionTitle>
-        <Card className="grid gap-4">
-          <div className="relative grid h-28 grid-cols-7 items-end gap-2">
-            {targets ? <span className="absolute inset-x-0 border-t border-dashed border-label-3" style={{ bottom: `${(targets.kcal / scale) * 100}%` }} aria-hidden /> : null}
-            {week.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                aria-label={`${item.key}: ${item.kcal} kcal`}
-                onClick={() => setPicked(item.key === today ? null : item.key)}
-                className="flex h-full items-end"
-              >
-                <span className="w-full rounded-t-[4px] bg-ring-energy" style={{ height: `${Math.max((item.kcal / scale) * 100, item.kcal ? 3 : 0)}%`, opacity: item.key === current ? 1 : 0.55 }} />
-              </button>
-            ))}
-          </div>
-          <div className="-mt-2 grid grid-cols-7 gap-2 text-center text-caption2 text-label-2">
-            {week.map((item) => (
-              <span key={item.key}>{new Date(`${item.key}T12:00:00`).toLocaleDateString("es-AR", { weekday: "narrow" }).toUpperCase()}</span>
-            ))}
-          </div>
-          <p className="text-subhead text-label-2">
-            {logged.length > 0
-              ? `Promedio de ${logged.length} ${logged.length === 1 ? "día cargado" : "días cargados"}: ${formatNumber(logged.reduce((sum, item) => sum + item.kcal, 0) / logged.length, 0)} kcal y ${formatNumber(logged.reduce((sum, item) => sum + item.protein, 0) / logged.length, 0)} g de proteína.`
-              : "Cuando cargues comidas vas a ver tu promedio acá."}
-          </p>
-        </Card>
+        <ObjectBars
+          height={120}
+          onPick={(key) => setPicked(key === today ? null : key)}
+          bars={week.map((item) => ({
+            key: item.key,
+            label: new Date(`${item.key}T12:00:00`).toLocaleDateString("es-AR", { weekday: "narrow" }).toUpperCase(),
+            text: formatNumber(item.kcal, 0),
+            size: item.kcal / scale,
+            empty: item.kcal === 0,
+            active: item.key === current && item.kcal > 0,
+            object: item.key === current && item.kcal > 0 ? picture : undefined,
+            spoken: `${item.key}: ${item.kcal} kcal`,
+          }))}
+        />
+        <p className="px-1 text-subhead text-label-2">
+          {logged.length > 0
+            ? `Promedio de ${logged.length} ${logged.length === 1 ? "día cargado" : "días cargados"}: ${formatNumber(logged.reduce((sum, item) => sum + item.kcal, 0) / logged.length, 0)} kcal y ${formatNumber(logged.reduce((sum, item) => sum + item.protein, 0) / logged.length, 0)} g de proteína.`
+            : "Cuando cargues comidas vas a ver tu promedio acá."}
+        </p>
       </section>
 
       {sheet.element}
@@ -166,15 +155,15 @@ export function NutritionScreen() {
   );
 }
 
-function MacroBar({ label, value, target, color }: { label: string; value: number; target?: number | undefined; color: string }) {
+function Macro({ label, value, target, main }: { label: string; value: number; target?: number | undefined; main?: boolean | undefined }) {
   return (
-    <div className="grid gap-1.5">
-      <p className="text-caption1 text-label-2">{label}</p>
-      <p className="numeric text-headline font-bold leading-none">
-        {value}
-        <span className="text-caption1 font-semibold text-label-2">{target ? ` / ${target} g` : " g"}</span>
-      </p>
-      <MeterBar value={target ? value / target : 0} color={color} />
+    <div className={cn("rounded-[20px] px-3.5 py-3", main ? "white-tile" : "bg-grouped-2 shadow-card")}>
+      <p className="text-footnote font-medium opacity-75">{label}</p>
+      <p className="text-title3 font-semibold tracking-[-0.035em] tabular-nums">{formatNumber(value, 0)} g</p>
+      <span className={cn("mt-1.5 block h-1 overflow-hidden rounded-full", main ? "bg-black/15" : "bg-fill-3")}>
+        <span className="block h-full rounded-full bg-current" style={{ width: `${target ? Math.min(value / target, 1) * 100 : 0}%` }} />
+      </span>
+      <p className="mt-1 text-caption1 opacity-70">{target ? `de ${formatNumber(target, 0)} g` : "sin objetivo"}</p>
     </div>
   );
 }

@@ -25,6 +25,10 @@ Requiere Node 22.13 o más nuevo.
 - `npm run lint`, `npm run typecheck`, `npm run build`
 - `npm test`: pruebas de las cuentas
 
+## Imágenes
+
+`apps/web/public/gear`: objetos propios hechos en Blender (webp, 1,8 MB en total). `lista.json` es lo que se guarda para usar sin señal: al sumar una imagen, agregarla ahí. Las frutas parten de modelos de Poly Haven (CC0).
+
 ## Respaldo
 
 Todo está en `MUSCULATOR_DATA_DIR/musculator.db`. Para copiarlo con la app prendida: `sqlite3 musculator.db ".backup copia.db"`. Desde la app: Perfil > Descargar todos mis datos.

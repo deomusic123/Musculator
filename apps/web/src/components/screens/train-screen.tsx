@@ -13,11 +13,14 @@ import { PlanAiSheet } from "@/components/sheets/plan-ai-sheet";
 import { StartWorkoutButton } from "@/components/sheets/start-workout";
 import { ExerciseProgress } from "@/components/training/exercise-progress";
 import { Button, IconButton } from "@/components/ui/button";
-import { FieldRow, SearchField, SegmentedControl } from "@/components/ui/controls";
-import { IconCamera, IconCheck, IconDumbbell, IconLayers, IconList, IconPlus, IconSparkles } from "@/components/ui/icons";
+import { SearchField, SegmentedControl } from "@/components/ui/controls";
+import { IconCamera, IconCheck, IconList, IconPlus, IconSparkles } from "@/components/ui/icons";
+import { ObjectImage, Thumb } from "@/components/ui/object";
 import { Card, ListRow, ListSection, RowIcon, SectionTitle } from "@/components/ui/list";
 import { ActionSheet, Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/ui/cn";
+import { gearFor, glowFor } from "@/lib/ui/objects";
 import { newId, useTraining } from "@/lib/store/training-store";
 import {
   describeSets,
@@ -29,12 +32,6 @@ import {
 } from "@/lib/training/metrics";
 
 type Segment = "plan" | "routines" | "exercises";
-
-const templateGradient: Record<string, string> = {
-  strength: "linear-gradient(135deg, #34c759 0%, #0a8f5a 100%)",
-  conditioning: "linear-gradient(135deg, #ff9f0a 0%, #ff375f 100%)",
-  hybrid: "linear-gradient(135deg, #64d2ff 0%, #5e5ce6 100%)",
-};
 
 export function TrainScreen() {
   const [segment, setSegment] = useState<Segment>("plan");
@@ -97,42 +94,45 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
-        <Button size="lg" variant="tinted" icon={<IconSparkles size={19} />} disabled={Boolean(live)} onClick={() => setAiOpen(true)}>
+      <section>
+        <p className="text-callout text-label-2">Tu sesión</p>
+        <input
+          aria-label="Nombre de la sesión"
+          value={session.title}
+          maxLength={80}
+          enterKeyHint="done"
+          onChange={(event) => patchSession({ title: event.target.value })}
+          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+          onBlur={(event) => {
+            if (event.target.value.trim().length < 2) patchSession({ title: "Entrenamiento" });
+          }}
+          className={cn("big-number mt-1 -ml-0.5 w-full rounded-xl bg-transparent !leading-[1.2] outline-none focus:bg-fill-4", session.title.length <= 13 ? "text-[48px]" : session.title.length <= 20 ? "text-[34px]" : "text-[26px]")}
+        />
+        <p className="mt-1 text-body font-[560] tracking-[-0.012em]">
+          {totals.exercises} {totals.exercises === 1 ? "ejercicio" : "ejercicios"}, {totals.sets} series. {totals.volume > 0 ? <span className="font-normal text-label-2">{formatVolume(totals.volume)} en total.</span> : null}
+        </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <Button className="px-3" variant="tinted" icon={<IconSparkles size={19} />} disabled={Boolean(live)} onClick={() => setAiOpen(true)}>
           Armar con IA
         </Button>
-        <Button size="lg" variant="tinted" icon={<IconCamera size={20} />} onClick={machine.open}>
+        <Button className="px-3" variant="tinted" icon={<IconCamera size={20} />} onClick={machine.open}>
           Foto máquina
         </Button>
       </div>
 
-      <ListSection header="Sesión">
-        <FieldRow
-          label="Nombre"
-          value={session.title}
-          maxLength={80}
-          onChange={(event) => patchSession({ title: event.target.value })}
-          onBlur={(event) => {
-            if (event.target.value.trim().length < 2) patchSession({ title: "Entrenamiento" });
-          }}
-        />
-      </ListSection>
-
       <ListSection
         header="Ejercicios"
-        footer={`${totals.sets} series${totals.volume > 0 ? ` · ${formatVolume(totals.volume)} en total` : ""}. Los pesos salen de tu última vez.`}
+        footer="Los pesos salen de tu última vez."
       >
         {session.entries.map((entry, index) => (
           <ListRow
             key={`${entry.slug}-${index}`}
             onClick={() => setEditing(index)}
-            leading={
-              <span className="numeric flex h-[30px] w-[30px] items-center justify-center rounded-full bg-fill-3 text-subhead font-bold text-label-2">
-                {index + 1}
-              </span>
-            }
+            leading={<Thumb name={gearFor(entry.slug)} />}
             title={entry.name}
-            subtitle={describeSets(entry.sets)}
+            subtitle={describeSets(entry.sets).replace(/ · RPE \d+$/, "")}
             value={entryVolume(entry.sets) > 0 ? formatVolume(entryVolume(entry.sets)) : undefined}
           />
         ))}
@@ -140,7 +140,7 @@ function PlanView({ onAddExercise }: { onAddExercise: () => void }) {
           onClick={onAddExercise}
           chevron={false}
           leading={
-            <RowIcon color="var(--tint)">
+            <RowIcon>
               <IconPlus size={18} strokeWidth={2.4} />
             </RowIcon>
           }
@@ -192,12 +192,10 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
             key={item.id}
             onClick={() => setRoutine(item)}
             leading={
-              <RowIcon color="var(--tint)">
-                <IconList size={17} strokeWidth={2} />
-              </RowIcon>
+              <Thumb name={gearFor(item.entries[0]?.slug)} />
             }
             title={item.name}
-            subtitle={`${item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"} · ${item.entries.reduce((sum, entry) => sum + entry.sets, 0)} series`}
+            subtitle={`${item.entries.length} ${item.entries.length === 1 ? "ejercicio" : "ejercicios"} · ${item.entries.reduce((sum, entry) => sum + entry.sets, 0)} series`}
           />
         ))}
       </ListSection>
@@ -209,9 +207,7 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
               key={item.id}
               onClick={() => setMachine(item)}
               leading={
-                <RowIcon color="var(--indigo)">
-                  <IconDumbbell size={17} strokeWidth={2} />
-                </RowIcon>
+                <Thumb name={gearFor(item.slugs[0])} />
               }
               title={item.name}
               subtitle={item.settings || "Sin ajustes anotados"}
@@ -228,16 +224,14 @@ function RoutinesView({ onUsed }: { onUsed: () => void }) {
               key={item.id}
               type="button"
               onClick={() => setTemplate(item)}
-              className="pressable flex min-h-[132px] flex-col justify-between rounded-card p-4 text-left text-white shadow-card"
-              style={{ background: templateGradient[item.sessionKind] }}
+              className="pressable relative flex h-[168px] flex-col overflow-hidden rounded-card bg-grouped-2 p-4 text-left shadow-card"
             >
-              <IconLayers size={22} />
-              <span>
-                <span className="block text-headline font-bold">{item.name}</span>
-                <span className="block text-footnote text-white/80">
-                  {sessionKindLabel[item.sessionKind]} · {item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"}
-                </span>
+              <span aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(90% 70% at 70% 90%, ${glowFor(gearFor(item.entries[0]?.exerciseSlug))}aa, transparent 100%)` }} />
+              <span className="relative block text-headline font-semibold tracking-[-0.025em]">{item.name}</span>
+              <span className="relative mt-0.5 block text-footnote text-label-2">
+                {sessionKindLabel[item.sessionKind]}, {item.entries.length} {item.entries.length === 1 ? "ejercicio" : "ejercicios"}
               </span>
+              <ObjectImage name={gearFor(item.entries[0]?.exerciseSlug)} className="absolute right-1 bottom-1 h-[88px] w-[112px]" />
             </button>
           ))}
         </div>
@@ -296,11 +290,7 @@ function TemplateSheet({
                 return (
                   <ListRow
                     key={`${entry.exerciseSlug}-${entry.sequenceIndex}`}
-                    leading={
-                      <span className="numeric flex h-[30px] w-[30px] items-center justify-center rounded-full bg-fill-3 text-subhead font-bold text-label-2">
-                        {entry.sequenceIndex + 1}
-                      </span>
-                    }
+                    leading={<Thumb name={gearFor(entry.exerciseSlug)} />}
                     title={exercise?.name ?? entry.exerciseSlug}
                     subtitle={entry.notes ?? describeSets(sets)}
                     value={describeSets(sets).split(" · ")[0]}
@@ -358,7 +348,7 @@ function RoutineSheet({ routine, onClose, onUsed }: { routine: Routine | null; o
     >
       <ListSection className="pt-2" footer="Al usarla, los pesos se cargan según tu última vez.">
         {routine?.entries.map((entry, index) => (
-          <ListRow key={`${entry.slug}-${index}`} title={findExercise(entry.slug)?.name ?? entry.slug} value={`${entry.sets} × ${entry.reps}${isTimed(entry.slug) ? " min" : ""}`} />
+          <ListRow key={`${entry.slug}-${index}`} leading={<Thumb name={gearFor(entry.slug)} />} title={findExercise(entry.slug)?.name ?? entry.slug} value={`${entry.sets} × ${entry.reps}${isTimed(entry.slug) ? " min" : ""}`} />
         ))}
       </ListSection>
     </Sheet>
@@ -383,6 +373,7 @@ function ExercisesView() {
           {group.items.map((exercise) => (
             <ListRow
               key={exercise.slug}
+              leading={<Thumb name={gearFor(exercise.slug)} />}
               onClick={() => setSelected(exercise)}
               title={exercise.name}
               subtitle={`${muscleLabel[exercise.primaryMuscle]} · ${exercise.equipment}`}
@@ -425,7 +416,8 @@ function ExerciseDetailSheet({ exercise, onClose }: { exercise: TrainingExercise
       }
     >
       {exercise ? (
-        <div className="grid gap-6 pt-2">
+        <div className="grid grid-cols-1 gap-7 pt-1">
+          <ObjectImage name={gearFor(exercise.slug)} className="mx-auto h-[210px] w-full" />
           <ExerciseProgress slug={exercise.slug} />
           <ListSection header="Músculos">
             <ListRow title="Primario" value={muscleLabel[exercise.primaryMuscle]} />

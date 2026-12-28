@@ -161,7 +161,7 @@ function Figure({ shapes, label, bySlug, selected, onSelect }: FigureProps) {
               d={shape.d}
               fill={muscle ? toneColor[muscle.tone] : "var(--fill-2)"}
               fillOpacity={muscle ? (0.35 + 0.65 * intensityOf(muscle)) * (dimmed ? 0.55 : 1) : 1}
-              stroke="var(--bg-grouped-2)"
+              stroke="var(--bg-solid)"
               strokeWidth={1.2}
               strokeLinejoin="round"
               className={cn("transition-[fill,fill-opacity] duration-500", interactive && "cursor-pointer outline-none")}
@@ -202,7 +202,7 @@ function Figure({ shapes, label, bySlug, selected, onSelect }: FigureProps) {
             )
           : null}
       </svg>
-      <figcaption className="text-caption1 font-semibold uppercase tracking-wide text-label-2">
+      <figcaption className="text-footnote text-label-2">
         {label}
       </figcaption>
     </figure>
@@ -243,7 +243,7 @@ export function AnatomyMap({ muscles }: { muscles: MuscleLoadSummary[] }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18 }}
-            className="grid gap-3 rounded-[16px] bg-fill-4 p-3.5"
+            className="grid gap-3 rounded-[20px] bg-fill-4 p-3.5"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">

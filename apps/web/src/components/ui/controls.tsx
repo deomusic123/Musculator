@@ -29,7 +29,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       role="tablist"
-      className={cn("grid h-8 rounded-[9px] bg-fill-3 p-[2px]", className)}
+      className={cn("grid h-[46px] rounded-full bg-fill-4 p-1 shadow-card", className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((option) => {
@@ -47,13 +47,13 @@ export function SegmentedControl<T extends string>({
                 onChange(option.value);
               }
             }}
-            className="relative flex items-center justify-center rounded-[7px] text-footnote font-medium text-label"
+            className="relative flex items-center justify-center rounded-full text-[14.5px] font-[560] text-label"
           >
             {active ? (
               <motion.span
                 layoutId={`segment-${id}`}
                 transition={{ type: "spring", damping: 30, stiffness: 420 }}
-                className="absolute inset-0 rounded-[7px] bg-[var(--segment-thumb)] shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]"
+                className="absolute inset-0 rounded-full bg-[var(--segment-thumb)] shadow-card"
               />
             ) : null}
             <span className={cn("relative z-10", active && "font-semibold")}>{option.label}</span>
@@ -88,7 +88,7 @@ export function Stepper({
 
   return (
     <div className="flex min-w-0 flex-col items-center gap-1.5">
-      {label ? <span className="text-caption1 font-medium uppercase tracking-wide text-label-2">{label}</span> : null}
+      {label ? <span className="text-caption1 text-label-2">{label}</span> : null}
       <div className="flex w-full items-center justify-between gap-1 rounded-full bg-fill-3 p-1">
         <button
           type="button"
@@ -148,13 +148,13 @@ export function InlineStepper({
   label: string;
 }) {
   return (
-    <span className="inline-flex h-8 shrink-0 items-center overflow-hidden rounded-[8px] bg-fill-3">
+    <span className="inline-flex h-11 shrink-0 items-center overflow-hidden rounded-full bg-fill-3 shadow-card">
       <button
         type="button"
         aria-label={`Restar ${label}`}
         disabled={!canDecrement}
         onClick={onDecrement}
-        className="row-press flex h-full w-[46px] items-center justify-center text-label disabled:text-label-3"
+        className="row-press flex h-full w-[48px] items-center justify-center text-label disabled:text-label-3"
       >
         <IconMinus size={16} strokeWidth={2.4} />
       </button>
@@ -164,7 +164,7 @@ export function InlineStepper({
         aria-label={`Sumar ${label}`}
         disabled={!canIncrement}
         onClick={onIncrement}
-        className="row-press flex h-full w-[46px] items-center justify-center text-label disabled:text-label-3"
+        className="row-press flex h-full w-[48px] items-center justify-center text-label disabled:text-label-3"
       >
         <IconPlus size={16} strokeWidth={2.4} />
       </button>
@@ -184,7 +184,7 @@ export function SearchField({
   autoFocus?: boolean | undefined;
 }) {
   return (
-    <label className="flex h-9 items-center gap-1.5 rounded-[10px] bg-fill-3 px-2 text-label-2">
+    <label className="flex h-[50px] items-center gap-2.5 rounded-full bg-fill-4 px-4 text-label-2 shadow-card">
       <IconSearch size={17} strokeWidth={2.2} />
       <input
         type="search"
@@ -208,14 +208,14 @@ export function FieldRow({
 
   return (
     <div className="group-row flex items-stretch">
-      <div className="row-body ml-4 flex min-h-11 flex-1 items-center gap-3 pr-4">
-        <label htmlFor={id} className="w-[30%] shrink-0 text-body text-label">
+      <div className="row-body ml-4 flex min-h-[56px] flex-1 items-center gap-3 pr-4">
+        <label htmlFor={id} className="w-[30%] shrink-0 text-callout text-label-2">
           {label}
         </label>
         <input
           id={id}
           className={cn(
-            "h-11 min-w-0 flex-1 bg-transparent text-body text-label outline-none placeholder:text-label-3",
+            "h-[56px] min-w-0 flex-1 bg-transparent text-right text-callout font-[560] text-label outline-none placeholder:text-label-3",
             className,
           )}
           {...props}
@@ -271,7 +271,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200",
-        checked ? "bg-ios-green" : "bg-fill",
+        checked ? "bg-done" : "bg-fill",
       )}
     >
       <motion.span

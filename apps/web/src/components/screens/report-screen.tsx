@@ -58,10 +58,10 @@ export function ReportScreen() {
   const age = profile.birthYear ? new Date().getFullYear() - profile.birthYear : null;
 
   return (
-    <main className="mx-auto max-w-[760px] px-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-[calc(env(safe-area-inset-bottom)+32px)] print:p-0">
+    <main className="mx-auto max-w-[760px] px-5 pt-[calc(env(safe-area-inset-top)+8px)] pb-[calc(env(safe-area-inset-bottom)+32px)] print:p-0">
       <div className="no-print grid gap-4 pb-6">
-        <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push("/progress"))} className="pressable -ml-2 flex h-11 w-fit items-center gap-0.5 text-body text-tint">
-          <IconChevronLeft size={22} strokeWidth={2.4} />
+        <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push("/progress"))} className="pressable flex h-[42px] w-fit items-center gap-1 rounded-full bg-fill-3 pr-4 pl-2.5 text-subhead font-semibold shadow-card">
+          <IconChevronLeft size={18} strokeWidth={2.4} />
           Volver
         </button>
         <SegmentedControl<"4" | "8" | "12">
@@ -88,7 +88,7 @@ export function ReportScreen() {
 
       <article className="grid gap-7 rounded-card bg-grouped-2 p-5 shadow-card print:rounded-none print:p-0">
         <header className="grid gap-1">
-          <h1 className="text-title1 font-bold">Informe de entrenamiento</h1>
+          <h1 className="text-[30px] leading-[1.1] font-semibold tracking-[-0.045em]">Informe de entrenamiento</h1>
           <p className="text-subhead text-label-2">
             {profile.name ? `${profile.name} · ` : ""}
             {date(report.from)} al {date(report.to)}
@@ -204,7 +204,7 @@ function plainReport(report: Dossier) {
 function Block({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="avoid-break">
-      <h2 className="mb-3 text-title3 font-bold">{title}</h2>
+      <h2 className="mb-3 text-title3 font-semibold tracking-[-0.03em]">{title}</h2>
       {children}
       {note ? <p className="mt-2 text-footnote text-label-2">{note}</p> : null}
     </section>

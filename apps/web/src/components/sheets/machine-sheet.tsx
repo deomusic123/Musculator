@@ -8,12 +8,14 @@ import { ConfidenceBadge } from "@/components/ui/confidence";
 import { FieldRow, TextAreaRow } from "@/components/ui/controls";
 import { IconCheck, IconPlus } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { ObjectImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { MachineResult } from "@/lib/server/ai/training";
 import { newId, useTraining } from "@/lib/store/training-store";
 import { muscleLabel } from "@/lib/training/metrics";
+import { gearFor } from "@/lib/ui/objects";
 import { photoToBase64, postJson } from "@/lib/ui/photo";
 
 /** Foto de una maquina: que es, como se regula y que ejercicio sumar. */
@@ -62,18 +64,18 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 pt-1">
+    <div className="grid grid-cols-1 gap-7 pt-1">
       <div className="grid gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={preview} alt="Foto de la máquina" className="max-h-[30dvh] w-full rounded-card object-cover" />
+        <img src={preview} alt="Foto de la máquina" className="max-h-[38dvh] w-full rounded-[28px] object-cover shadow-float" />
         <div className="flex items-start justify-between gap-3 px-1">
           <div className="min-w-0">
-            <p className="text-title2 font-bold">{result.name}</p>
+            <p className="text-[30px] leading-[1.08] font-semibold tracking-[-0.045em]">{result.name}</p>
             {result.brand ? <p className="text-subhead text-label-2">{result.brand}</p> : null}
           </div>
           <ConfidenceBadge value={result.confidence} />
         </div>
-        <p className="px-1 text-subhead text-label-2">{result.basis}</p>
+        <p className="px-1 text-callout text-label-2">{result.basis}</p>
       </div>
 
       {result.alternatives.length > 0 ? (
@@ -85,6 +87,8 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
       ) : null}
 
       {result.caution ? <p className="rounded-group bg-[color-mix(in_srgb,var(--orange)_14%,transparent)] p-4 text-subhead">{result.caution}</p> : null}
+
+      <Steps title="Cómo regularla" items={result.setup} numbered />
 
       {result.exercises.length > 0 ? (
         <ListSection header="Sumar al plan">
@@ -102,10 +106,11 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
                   addExercise(item.slug);
                   toast(`${exercise.name} agregado al plan`);
                 }}
+                leading={<Thumb name={gearFor(item.slug)} />}
                 title={exercise.name}
                 subtitle={`${muscleLabel[exercise.primaryMuscle]} · ${item.reason}`}
                 trailing={
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-tint-soft text-tint">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fill-3 shadow-card">
                     {added ? <IconCheck size={16} strokeWidth={2.6} /> : <IconPlus size={16} strokeWidth={2.6} />}
                   </span>
                 }
@@ -115,7 +120,6 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
         </ListSection>
       ) : null}
 
-      <Steps title="Cómo regularla" items={result.setup} />
       <Steps title="Cómo hacerlo bien" items={result.technique} />
       <Steps title="Errores frecuentes" items={result.mistakes} />
 
@@ -134,20 +138,24 @@ function MachineReview({ preview, result, onDone, onRetry }: { preview: string; 
   );
 }
 
-function Steps({ title, items }: { title: string; items: string[] }) {
+function Steps({ title, items, numbered = false }: { title: string; items: string[]; numbered?: boolean | undefined }) {
   if (items.length === 0) return null;
 
   return (
-    <section className="grid gap-1.5">
-      <h2 className="px-4 text-footnote uppercase tracking-[0.02em] text-label-2">{title}</h2>
-      <ul className="grid gap-2.5 rounded-group bg-grouped-2 p-4 text-body shadow-card">
-        {items.map((item) => (
+    <section className="grid gap-2.5">
+      <h2 className="px-1 section-title">{title}</h2>
+      <ol className="grid gap-3.5 px-1 text-callout">
+        {items.map((item, index) => (
           <li key={item} className="flex gap-3">
-            <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-tint" />
+            {numbered ? (
+              <span className="-mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-fill-2 text-[14px] font-semibold">{index + 1}</span>
+            ) : (
+              <span className="mx-[9px] mt-[7px] h-2 w-2 shrink-0 rounded-full bg-fill" />
+            )}
             {item}
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   );
 }
@@ -167,7 +175,8 @@ function MachineEdit({ machine, onClose }: { machine: Machine; onClose: () => vo
   const [settings, setSettings] = useState(machine.settings);
 
   return (
-    <div className="grid gap-6 pt-2">
+    <div className="grid grid-cols-1 gap-7 pt-1">
+      <ObjectImage name={gearFor(machine.slugs[0])} className="mx-auto h-[180px] w-full" />
       <ListSection header="Mis ajustes">
         <TextAreaRow label="Asiento 4, respaldo 2" maxLength={300} value={settings} onChange={(event) => setSettings(event.target.value)} />
       </ListSection>
@@ -175,6 +184,7 @@ function MachineEdit({ machine, onClose }: { machine: Machine; onClose: () => vo
         {machine.slugs.map((slug) => (
           <ListRow
             key={slug}
+            leading={<Thumb name={gearFor(slug)} />}
             title={findExercise(slug)?.name ?? slug}
             chevron={false}
             onClick={() => {

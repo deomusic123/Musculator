@@ -77,7 +77,7 @@ export function RadarChart({ axes }: { axes: BiomechanicalAxis[] }) {
             cy={center + Math.sin(angle) * scaled}
             r={3.5}
             fill="var(--tint)"
-            stroke="var(--bg-grouped-2)"
+            stroke="var(--bg-solid)"
             strokeWidth={1.5}
           />
         );

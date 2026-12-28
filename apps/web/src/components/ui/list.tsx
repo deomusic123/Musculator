@@ -18,11 +18,11 @@ interface ListSectionProps {
 
 export function ListSection({ header, footer, action, children, className }: ListSectionProps) {
   return (
-    <section className={cn("grid gap-1.5", className)}>
+    <section className={cn("grid gap-2.5", className)}>
       {header || action ? (
-        <div className="flex items-end justify-between gap-3 px-4">
+        <div className="flex items-end justify-between gap-3 px-1">
           {header ? (
-            <h2 className="text-footnote font-normal uppercase tracking-[0.02em] text-label-2">{header}</h2>
+            <h2 className="section-title">{header}</h2>
           ) : (
             <span />
           )}
@@ -30,7 +30,7 @@ export function ListSection({ header, footer, action, children, className }: Lis
         </div>
       ) : null}
       <div className="overflow-hidden rounded-group bg-grouped-2 shadow-card">{children}</div>
-      {footer ? <p className="px-4 text-footnote text-label-2">{footer}</p> : null}
+      {footer ? <p className="px-1 text-footnote text-label-2">{footer}</p> : null}
     </section>
   );
 }
@@ -39,23 +39,21 @@ export function ListSection({ header, footer, action, children, className }: Lis
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 px-1">
-      <h2 className="text-title3 font-bold tracking-tight text-label">{children}</h2>
+      <h2 className="section-title">{children}</h2>
       {action}
     </div>
   );
 }
 
 interface RowIconProps {
-  color: string;
   children: ReactNode;
 }
 
 /** Rounded-square glyph tile used at the start of Settings rows. */
-export function RowIcon({ color, children }: RowIconProps) {
+export function RowIcon({ children }: RowIconProps) {
   return (
     <span
-      className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] text-white"
-      style={{ background: color }}
+      className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-[16px] bg-fill-2 text-label shadow-card"
     >
       {children}
     </span>
@@ -94,7 +92,7 @@ export function ListRow({
 
   const body = (
     <>
-      {leading ? <span className="flex shrink-0 items-center py-2 pl-4">{leading}</span> : null}
+      {leading ? <span className="flex shrink-0 items-center py-2 pl-3">{leading}</span> : null}
       <span
         className={cn(
           "row-body flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4",
@@ -104,17 +102,17 @@ export function ListRow({
         <span className="min-w-0 flex-1">
           <span
             className={cn(
-              "block truncate text-body",
+              "block truncate text-callout font-[560] tracking-[-0.015em]",
               destructive ? "text-ios-red" : "text-label",
               disabled && "text-label-3",
             )}
           >
             {title}
           </span>
-          {subtitle ? <span className="mt-0.5 block text-subhead text-label-2">{subtitle}</span> : null}
+          {subtitle ? <span className="mt-px block text-[14px] leading-[18px] text-label-2">{subtitle}</span> : null}
         </span>
         {value !== undefined ? (
-          <span className="shrink-0 text-body text-label-2 tabular-nums">{value}</span>
+          <span className="shrink-0 text-body font-semibold tracking-[-0.025em] text-label tabular-nums">{value}</span>
         ) : null}
         {trailing}
         {showChevron ? <IconChevronRight size={16} className="shrink-0 text-label-3" strokeWidth={2.4} /> : null}

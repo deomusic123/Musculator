@@ -5,11 +5,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldRow, SegmentedControl, TextAreaRow } from "@/components/ui/controls";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { Thumb } from "@/components/ui/object";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { TextResult } from "@/lib/server/ai/training";
 import { newId, useTraining } from "@/lib/store/training-store";
 import { describeSets, formatKg, formatNumber } from "@/lib/training/metrics";
+import { gearFor } from "@/lib/ui/objects";
 import { postJson } from "@/lib/ui/photo";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -85,7 +87,7 @@ function LogForm({ onDone }: { onDone: () => void }) {
         <>
           <ListSection header={session.title}>
             {session.entries.map((entry, index) => (
-              <ListRow key={`${entry.slug}-${index}`} title={entry.name} subtitle={describeSets(entry.sets)} />
+              <ListRow key={`${entry.slug}-${index}`} leading={<Thumb name={gearFor(entry.slug)} />} title={entry.name} subtitle={describeSets(entry.sets)} />
             ))}
           </ListSection>
           <Button size="lg" block onClick={savePlan}>
@@ -98,6 +100,7 @@ function LogForm({ onDone }: { onDone: () => void }) {
             {parsed.entries.map((entry, index) => (
               <ListRow
                 key={index}
+                leading={<Thumb name={gearFor(entry.slug)} />}
                 title={findExercise(entry.slug)?.name ?? entry.name}
                 subtitle={entry.sets.map((set) => (set.durationMinutes ? `${formatNumber(set.durationMinutes)} min` : `${set.reps ?? "?"} × ${set.weightKg !== undefined ? `${formatKg(set.weightKg)} kg` : "sin peso"}`)).join(", ")}
               />

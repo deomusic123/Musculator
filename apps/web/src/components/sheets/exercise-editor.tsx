@@ -6,9 +6,11 @@ import { SetEditor } from "@/components/training/set-editor";
 import { Button } from "@/components/ui/button";
 import { IconPlus, IconTrash } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { ObjectImage } from "@/components/ui/object";
 import { ActionSheet, Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useTraining } from "@/lib/store/training-store";
 import { entryVolume, formatVolume, muscleLabel } from "@/lib/training/metrics";
+import { gearFor } from "@/lib/ui/objects";
 
 /** Edit the sets of one exercise in the workout draft. */
 export function ExerciseEditorSheet({
@@ -37,22 +39,20 @@ export function ExerciseEditorSheet({
         }
       >
         {entry && entryIndex !== null ? (
-          <div className="grid gap-6 pt-1">
-            <div className="flex flex-wrap justify-center gap-2 text-footnote">
-              {[muscleLabel[entry.primaryMuscle], entry.equipment].map(
-                (tag) => (
-                  <span key={tag} className="rounded-full bg-fill-3 px-2.5 py-1 font-medium text-label-2">
-                    {tag}
-                  </span>
-                ),
-              )}
+          <div className="grid grid-cols-1 gap-7 pt-1">
+            <div className="flex items-center gap-4">
+              <ObjectImage name={gearFor(entry.slug)} className="h-[120px] w-[42%] shrink-0" />
+              <p className="text-callout text-label-2">
+                <span className="block font-semibold text-label">{muscleLabel[entry.primaryMuscle]}</span>
+                {entry.equipment}
+              </p>
             </div>
 
-            <p className="rounded-group bg-tint-soft p-4 text-subhead">{suggestionFor(entry.slug).reason}</p>
+            <p className="rounded-group bg-grouped-2 p-4 text-subhead shadow-card">{suggestionFor(entry.slug).reason}</p>
 
             <section className="grid gap-1.5">
-              <div className="flex items-end justify-between px-4">
-                <h2 className="text-footnote uppercase text-label-2">Series</h2>
+              <div className="flex items-end justify-between px-1">
+                <h2 className="section-title">Series</h2>
                 <span className="text-footnote text-label-2 tabular-nums">{formatVolume(entryVolume(entry.sets))}</span>
               </div>
               <div className="grid gap-2">
@@ -60,17 +60,14 @@ export function ExerciseEditorSheet({
                   <div key={setIndex} className="rounded-group bg-grouped-2 p-3 pb-4 shadow-card">
                     <div className="mb-3 flex items-center justify-between">
                       <span className="flex items-center gap-2">
-                        <span className="numeric flex h-6 w-6 items-center justify-center rounded-full bg-tint-soft text-footnote font-bold text-tint">
-                          {setIndex + 1}
-                        </span>
-                        <span className="text-subhead font-semibold">Serie {setIndex + 1}</span>
+                                                <span className="pl-1 text-callout font-semibold">Serie {setIndex + 1}</span>
                       </span>
                       <button
                         type="button"
                         aria-label={`Eliminar serie ${setIndex + 1}`}
                         disabled={entry.sets.length <= 1}
                         onClick={() => removeSet(entryIndex, setIndex)}
-                        className="pressable flex h-8 w-8 items-center justify-center rounded-full text-ios-red disabled:text-label-4"
+                        className="pressable flex h-8 w-8 items-center justify-center rounded-full text-label-2 disabled:text-label-4"
                       >
                         <IconTrash size={18} />
                       </button>

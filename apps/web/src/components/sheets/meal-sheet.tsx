@@ -8,12 +8,15 @@ import { ConfidenceBadge, type Confidence } from "@/components/ui/confidence";
 import { FieldRow, SearchField } from "@/components/ui/controls";
 import { IconPlus, IconTrash } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
+import { ObjectImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
 import { Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { PlateResult } from "@/lib/server/ai/meal";
 import { newId, useTraining } from "@/lib/store/training-store";
 import { formatNumber } from "@/lib/training/metrics";
+import { cn } from "@/lib/ui/cn";
+import { foodPicture } from "@/lib/ui/objects";
 import { photoToBase64, postJson } from "@/lib/ui/photo";
 
 type DraftItem = MealItem & { gramsMin?: number; gramsMax?: number; confidence?: Confidence };
@@ -165,29 +168,28 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
         }
       >
         <div className="grid grid-cols-1 gap-6 pt-1">
-          <div className="overflow-hidden rounded-card bg-grouped-2 shadow-card">
+          <section>
             {draft.photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.photo.preview} alt="Foto de la comida" className="max-h-[26dvh] w-full object-cover" />
+              <img src={draft.photo.preview} alt="Foto de la comida" className="mb-5 max-h-[32dvh] w-full rounded-[28px] object-cover shadow-float" />
+            ) : (
+              <ObjectImage name={foodPicture(name, ...items.map((item) => item.name))} className="mx-auto mb-4 h-[190px] w-full" />
+            )}
+            <p className="big-number -ml-1 text-[76px]">
+              {formatNumber(totals.kcal, 0)}
+              <span className="ml-2 text-[24px] font-[560] tracking-[-0.03em] text-label-2">kcal</span>
+            </p>
+            {range && range.high > range.low ? (
+              <p className="mt-2 text-callout font-[560]">
+                Por la foto, entre {formatNumber(range.low, 0)} y {formatNumber(range.high, 0)}. <span className="font-normal text-label-2">Ajustá los gramos.</span>
+              </p>
             ) : null}
-            <div className="grid gap-3 p-4">
-              <div>
-                <p className="numeric text-large-title font-bold leading-none">
-                  {formatNumber(totals.kcal, 0)} <span className="text-headline text-label-2">kcal</span>
-                </p>
-                {range && range.high > range.low ? (
-                  <p className="mt-1 text-footnote text-label-2">
-                    Por la foto, entre {formatNumber(range.low, 0)} y {formatNumber(range.high, 0)}. Ajustá los gramos si los sabés.
-                  </p>
-                ) : null}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Macro label="Proteína" value={totals.protein} />
-                <Macro label="Carbos" value={totals.carbs} />
-                <Macro label="Grasas" value={totals.fat} />
-              </div>
+            <div className="mt-4 grid grid-cols-3 gap-1.5">
+              <Macro label="Proteína" value={totals.protein} main />
+              <Macro label="Carbos" value={totals.carbs} />
+              <Macro label="Grasas" value={totals.fat} />
             </div>
-          </div>
+          </section>
 
           {draft.questions.length > 0 && draft.photo ? (
             <section className="grid grid-cols-1 gap-3 rounded-card bg-tint-soft p-4">
@@ -204,7 +206,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
                   onChange={(event) => setNote(event.target.value)}
                   placeholder="Escribí la respuesta"
                   aria-label="Respuesta para afinar"
-                  className="h-11 w-0 min-w-0 flex-1 rounded-[12px] bg-grouped-2 px-3 text-body outline-none placeholder:text-label-3"
+                  className="h-12 w-0 min-w-0 flex-1 rounded-full bg-fill-3 px-4 text-body outline-none placeholder:text-label-3"
                 />
                 <Button className="px-4" disabled={!note.trim()} onClick={() => onAgain(note.trim())}>
                   Recalcular
@@ -218,7 +220,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
           </ListSection>
 
           <section className="grid gap-2">
-            <h2 className="px-4 text-footnote uppercase tracking-[0.02em] text-label-2">Alimentos</h2>
+            <h2 className="px-1 section-title">Alimentos</h2>
             {items.map((item, index) => (
               <FoodCard key={`${item.name}-${index}`} item={item} onChange={(next) => update(index, next)} onRemove={() => setItems((current) => current.filter((_, position) => position !== index))} />
             ))}
@@ -239,11 +241,11 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
   );
 }
 
-function Macro({ label, value }: { label: string; value: number }) {
+function Macro({ label, value, main }: { label: string; value: number; main?: boolean | undefined }) {
   return (
-    <div className="rounded-[12px] bg-fill-4 px-3 py-2">
-      <p className="text-caption1 text-label-2">{label}</p>
-      <p className="numeric text-headline font-bold">{value} g</p>
+    <div className={cn("rounded-[20px] px-3.5 py-2.5", main ? "white-tile" : "bg-grouped-2 shadow-card")}>
+      <p className="text-footnote font-medium opacity-75">{label}</p>
+      <p className="text-title3 font-semibold tracking-[-0.035em] tabular-nums">{formatNumber(value, 0)} g</p>
     </div>
   );
 }
@@ -252,15 +254,16 @@ function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (it
   const [text, setText] = useState<string | null>(null);
 
   return (
-    <div className="grid gap-2.5 rounded-group bg-grouped-2 p-4 shadow-card">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-body font-semibold">{item.name}</p>
-          <p className="text-footnote text-label-2 tabular-nums">
-            {formatNumber(item.kcal, 0)} kcal · P {formatNumber(item.protein, 0)} · C {formatNumber(item.carbs, 0)} · G {formatNumber(item.fat, 0)}
+    <div className="grid gap-2.5 rounded-group bg-grouped-2 p-3 shadow-card">
+      <div className="flex items-start gap-3">
+        <Thumb name={foodPicture(item.name)} />
+        <div className="min-w-0 flex-1 self-center">
+          <p className="text-callout leading-[20px] font-semibold tracking-[-0.015em]">{item.name}</p>
+          <p className="mt-0.5 text-[14px] leading-[18px] text-label-2 tabular-nums">
+            {formatNumber(item.kcal, 0)} kcal, {formatNumber(item.protein, 0)} g de proteína
           </p>
         </div>
-        <button type="button" aria-label={`Quitar ${item.name}`} onClick={onRemove} className="pressable -mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ios-red">
+        <button type="button" aria-label={`Quitar ${item.name}`} onClick={onRemove} className="pressable -mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-label-2">
           <IconTrash size={18} />
         </button>
       </div>
@@ -269,7 +272,7 @@ function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (it
           <span className="rounded-full bg-fill-3 px-2 py-0.5 text-caption1 font-medium text-label-2">{originLabel[item.origin]}</span>
           {item.confidence ? <ConfidenceBadge value={item.confidence} /> : null}
         </span>
-        <label className="flex items-center gap-1.5 rounded-[10px] bg-fill-3 px-3">
+        <label className="flex items-center gap-1.5 rounded-full bg-fill-3 px-4 shadow-card">
           <input
             aria-label={`Gramos de ${item.name}`}
             inputMode="numeric"
@@ -281,7 +284,7 @@ function FoodCard({ item, onChange, onRemove }: { item: DraftItem; onChange: (it
               if (Number(next) > 0) onChange(withGrams(item, Number(next)));
             }}
             onBlur={() => setText(null)}
-            className="numeric h-10 w-12 bg-transparent text-right text-headline font-bold outline-none"
+            className="h-11 w-12 bg-transparent text-right text-headline font-bold outline-none"
           />
           <span className="text-subhead text-label-2">g</span>
         </label>
@@ -338,7 +341,7 @@ function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()} title="Agregar alimento" size="large">
-      <div className="sticky top-0 z-10 -mx-4 bg-grouped px-4 pt-1 pb-3">
+      <div className="sticky top-0 z-10 -mx-5 bg-[#20262c] px-5 pt-1 pb-3">
         <SearchField value={query} onChange={setQuery} placeholder="Pollo, arroz, banana…" />
       </div>
       {custom ? (
@@ -354,8 +357,8 @@ function FoodPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
       ) : (
         <div className="grid gap-6">
           <ListSection footer={state === "offline" ? "Sin conexión: cargá el alimento a mano." : "Valores por 100 g de la tabla oficial USDA. Buscando en inglés aparecen más de 7.000."}>
-            <ListRow title={<span className="text-tint">Cargar a mano desde una etiqueta</span>} chevron={false} onClick={() => setCustom(true)} />
-            {state === "offline" ? null : foods.map((food) => <ListRow key={food.id} title={food.name} subtitle={`P ${formatNumber(food.protein)} · C ${formatNumber(food.carbs)} · G ${formatNumber(food.fat)}`} value={`${formatNumber(food.kcal, 0)} kcal`} chevron={false} onClick={() => pick(food)} />)}
+            <ListRow title="Cargar a mano desde una etiqueta" onClick={() => setCustom(true)} />
+            {state === "offline" ? null : foods.map((food) => <ListRow key={food.id} leading={<Thumb name={foodPicture(food.name)} />} title={food.name} subtitle={`${formatNumber(food.kcal, 0)} kcal, ${formatNumber(food.protein)} g de proteína`} chevron={false} onClick={() => pick(food)} />)}
           </ListSection>
           {state === "ready" && foods.length === 0 ? <p className="text-center text-subhead text-label-2">Sin resultados para “{query}”.</p> : null}
         </div>

@@ -2,19 +2,20 @@
 
 import { findExercise, weightStep, type PersonalRecord } from "@musculator/domain";
 import type { WorkoutRecord } from "@musculator/contracts";
-import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ProgressRing } from "@/components/charts/rings";
 import { ExercisePickerSheet } from "@/components/sheets/exercise-picker";
 import { SetEditor } from "@/components/training/set-editor";
-import { Button } from "@/components/ui/button";
-import { IconCheck, IconChevronDown, IconPlay, IconPlus, IconTrophy } from "@/components/ui/icons";
+import { Button, IconButton } from "@/components/ui/button";
+import { IconCheck, IconChevronDown, IconPlus } from "@/components/ui/icons";
+import { Card, ListRow, ListSection } from "@/components/ui/list";
+import { bigTitle, Glow, ObjectImage, plateColor, PlateStack, Thumb } from "@/components/ui/object";
 import { ActionSheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useNow, useTraining } from "@/lib/store/training-store";
 import { describeSets, formatDuration, formatKg, formatNumber, formatRelativeDay, formatVolume } from "@/lib/training/metrics";
 import { cn, haptic } from "@/lib/ui/cn";
+import { BAR_KG, gearFor, glowFor, platesPerSide } from "@/lib/ui/objects";
 import { playRestOver, unlockSound } from "@/lib/ui/sound";
 
 function useWakeLock(active: boolean) {
@@ -49,6 +50,9 @@ function useWakeLock(active: boolean) {
   }, [active]);
 }
 
+const plateGlow: Record<number, string> = { 25: "#7a2226", 20: "#1b4a96", 15: "#7a5a1c", 10: "#1d6a4a" };
+const groupPlates = (plates: number[]) => Array.from(new Set(plates)).map((plate) => [plate, plates.filter((item) => item === plate).length] as const);
+
 export function LiveScreen() {
   const router = useRouter();
   const toast = useToast();
@@ -69,7 +73,8 @@ export function LiveScreen() {
     patchSession,
   } = useTraining();
   const now = useNow(Boolean(live), 500);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ entry: number; set: number } | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -91,8 +96,15 @@ export function LiveScreen() {
     restWasRunning.current = resting;
   }, [live?.restEndsAt, resting, setRest]);
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   if (!hydrated) {
-    return <div className="theme-dark min-h-dvh bg-black" />;
+    return <div className="min-h-dvh" />;
   }
 
   if (summary) {
@@ -100,19 +112,22 @@ export function LiveScreen() {
   }
 
   if (!live) {
+    const gear = gearFor(session.entries[0]?.slug);
+
     return (
-      <div className="theme-dark flex min-h-dvh flex-col bg-black px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(env(safe-area-inset-bottom)+20px)] text-label">
-        <button type="button" onClick={() => router.push("/")} className="pressable -ml-1 self-start text-body text-tint">
-          Cancelar
-        </button>
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-tint-soft text-tint">
-            <IconPlay size={34} />
-          </span>
-          <p className="text-title1 font-bold">{session.title}</p>
-          <p className="text-subhead text-label-2">
-            {totals.exercises} ejercicios · {totals.sets} series · {formatVolume(totals.volume)}
-          </p>
+      <div className="relative isolate flex min-h-dvh flex-col px-5 pt-[calc(env(safe-area-inset-top)+10px)] pb-[max(env(safe-area-inset-bottom),20px)]">
+        <Glow color={glowFor(gear)} y={360} />
+        <IconButton label="Cancelar" onClick={() => router.push("/")}>
+          <IconChevronDown size={20} strokeWidth={2.4} />
+        </IconButton>
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <div>
+            <p className={cn("big-number !leading-[1.02]", bigTitle(session.title))}>{session.title}</p>
+            <p className="mt-2 text-body text-label-2">
+              {totals.exercises} ejercicios, {totals.sets} series{totals.volume > 0 ? `, ${formatVolume(totals.volume)}` : ""}
+            </p>
+          </div>
+          <ObjectImage name={gear} className="h-[42dvh] w-full" />
         </div>
         <Button
           size="lg"
@@ -129,16 +144,42 @@ export function LiveScreen() {
   }
 
   const doneSets = completed.flat().filter(Boolean).length;
-  const doneVolume = session.entries.reduce(
-    (sum, entry, entryIndex) =>
-      sum +
-      entry.sets.reduce(
-        (inner, set, setIndex) => inner + (completed[entryIndex]?.[setIndex] ? (set.reps ?? 0) * (set.weightKg ?? 0) : 0),
-        0,
-      ),
-    0,
-  );
-  const currentEntry = session.entries.findIndex((entry, entryIndex) => entry.sets.some((_, setIndex) => !completed[entryIndex]?.[setIndex]));
+  const isDone = (entryIndex: number, setIndex: number) => Boolean(completed[entryIndex]?.[setIndex]);
+  const pendingOf = (entryIndex: number) => session.entries[entryIndex]?.sets.findIndex((_, setIndex) => !isDone(entryIndex, setIndex)) ?? -1;
+
+  // Lo que sigue: la serie elegida, o la primera sin hacer.
+  const nextEntry = session.entries.findIndex((_, index) => pendingOf(index) >= 0);
+  const valid = focus && session.entries[focus.entry]?.sets[focus.set] ? focus : null;
+  const entryIndex = valid?.entry ?? Math.max(nextEntry, 0);
+  const setIndex = valid?.set ?? Math.max(pendingOf(entryIndex), 0);
+  const entry = session.entries[entryIndex]!;
+  const set = entry.sets[setIndex]!;
+  const done = isDone(entryIndex, setIndex);
+  const allDone = nextEntry < 0;
+  const suggestion = suggestionFor(entry.slug);
+  const last = suggestion.last;
+  const lastTop = last ? Math.max(...last.sets.map((item) => item.weightKg ?? 0)) : 0;
+  const machine = data.machines.find((item) => item.settings && item.slugs.includes(entry.slug));
+  const equipment = findExercise(entry.slug)?.equipment;
+  const gear = gearFor(entry.slug);
+  const kg = set.weightKg ?? 0;
+  const withPlates = equipment === "Barra" && kg >= BAR_KG;
+  const plates = platesPerSide(kg);
+  const noWeight = set.durationMinutes === undefined && kg === 0;
+  const bodyweight = equipment === "Peso corporal";
+  const difference = kg - lastTop;
+  const compare = !last || lastTop === 0 || kg === 0 ? null : Math.abs(difference) < 0.01 ? "Igual que la última vez." : `${formatKg(Math.abs(difference))} kg ${difference > 0 ? "más" : "menos"} que la última vez.`;
+  const nextText = set.durationMinutes ? `${formatNumber(set.durationMinutes)} min` : noWeight ? `${set.reps ?? 0} repeticiones` : `${formatKg(kg)} kg por ${set.reps ?? 0}`;
+
+  const mark = () => {
+    haptic(done ? 6 : 14);
+    unlockSound();
+    toggleSet(entryIndex, setIndex);
+    // Al terminar una serie se pasa sola a la que sigue del mismo ejercicio.
+    if (done) return;
+    const following = entry.sets.findIndex((_, index) => index !== setIndex && !isDone(entryIndex, index));
+    setFocus(following >= 0 ? { entry: entryIndex, set: following } : null);
+  };
 
   const finish = () => {
     const result = finishWorkout();
@@ -152,180 +193,158 @@ export function LiveScreen() {
   };
 
   return (
-    <div className="theme-dark min-h-dvh bg-black text-label">
-      {/* Top bar */}
-      <header className="material hairline-b sticky top-0 z-30 pt-safe">
-        <div className="mx-auto flex h-12 max-w-[680px] items-center justify-between px-4">
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            aria-label="Minimizar entrenamiento"
-            className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-fill-3 text-label"
-          >
-            <IconChevronDown size={18} strokeWidth={2.4} />
-          </button>
-          <span className="numeric text-headline font-semibold tabular-nums text-ios-yellow">
-            {formatDuration((now - live.startedAt) / 1000)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setFinishOpen(true)}
-            className="pressable rounded-full bg-tint px-4 py-1.5 text-subhead font-semibold text-tint-contrast disabled:opacity-50"
-          >
+    <div className="relative isolate min-h-dvh overflow-x-clip">
+      <Glow color={withPlates ? (plateGlow[plates.plates[0] ?? 0] ?? "#3f4c5a") : glowFor(gear)} y={340} />
+      <header className={cn("sticky top-0 z-30 pt-safe", scrolled && "material")}>
+        <div className="mx-auto flex h-[60px] max-w-[680px] items-center gap-3 px-5">
+          <IconButton label="Minimizar entrenamiento" onClick={() => router.push("/")}>
+            <IconChevronDown size={20} strokeWidth={2.4} />
+          </IconButton>
+          <h1 className="line-clamp-2 min-w-0 flex-1 text-[17px] leading-[19px] font-semibold tracking-[-0.03em]">{entry.name}</h1>
+          <span className="shrink-0 text-subhead text-label-2 tabular-nums">{formatDuration((now - live.startedAt) / 1000)}</span>
+          <Button size="sm" variant={allDone ? "filled" : "gray"} onClick={() => setFinishOpen(true)}>
             Terminar
-          </button>
+          </Button>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[680px] gap-4 px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+180px)]">
-        <div>
-          <h1 className="text-title1 font-bold">{session.title}</h1>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <LiveStat label="Series" value={`${doneSets}/${totals.sets}`} />
-            <LiveStat label="Volumen" value={formatVolume(doneVolume)} />
-            <LiveStat label="Progreso" value={`${Math.round((doneSets / Math.max(totals.sets, 1)) * 100)}%`} />
-          </div>
-        </div>
-
-        {session.entries.map((entry, entryIndex) => {
-          const flags = completed[entryIndex] ?? [];
-          const done = flags.filter(Boolean).length;
-          const isCurrent = entryIndex === currentEntry;
-          const isDone = done === entry.sets.length;
-          const suggestion = suggestionFor(entry.slug);
-          const machine = data.machines.find((item) => item.settings && item.slugs.includes(entry.slug));
-          const last = suggestion.last;
-
-          return (
-            <section
-              key={`${entry.slug}-${entryIndex}`}
-              className={cn(
-                "overflow-hidden rounded-card bg-grouped-2 transition-shadow",
-                isCurrent && "ring-2 ring-tint",
-              )}
-            >
-              <div className="flex items-center gap-3 p-4 pb-2">
-                <span
-                  className={cn(
-                    "numeric flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-subhead font-bold",
-                    isDone ? "bg-tint text-tint-contrast" : "bg-fill-3 text-label-2",
-                  )}
-                >
-                  {isDone ? <IconCheck size={16} strokeWidth={3} /> : entryIndex + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-headline font-semibold">{entry.name}</p>
-                  <p className="text-footnote text-label-2">{describeSets(entry.sets)}</p>
+      <main className="mx-auto grid max-w-[680px] grid-cols-1 gap-7 px-5 pt-2 pb-[calc(max(env(safe-area-inset-bottom),14px)+110px)]">
+        <section>
+          {resting && live.restEndsAt ? (
+            <>
+              <p className="text-callout text-label-2">Descanso</p>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <p className="big-number -ml-1 text-[clamp(60px,19.4vw,84px)]" role="timer">
+                  {formatDuration(restRemaining).replace(/^0(?=\d:)/, "")}
+                </p>
+                <div className="flex shrink-0 gap-1.5">
+                  <RestButton label="−15" onClick={() => setRest(Math.max(live.restEndsAt! - 15_000, Date.now()), Math.max(live.restDuration - 15, 15))} />
+                  <RestButton label="+15" onClick={() => setRest(live.restEndsAt! + 15_000, live.restDuration + 15)} />
+                  <button type="button" onClick={() => setRest(null)} className="pressable white-tile h-[46px] rounded-full px-4 text-subhead font-semibold">
+                    Saltar
+                  </button>
                 </div>
-                <span className="numeric text-subhead font-semibold text-label-2">
-                  {done}/{entry.sets.length}
-                </span>
               </div>
+              <p className="mt-2 truncate text-body font-[560] tracking-[-0.012em]">
+                {allDone ? "Terminaste todas las series." : `Sigue: ${nextText}.`} {allDone ? null : <span className="font-normal text-label-2">Serie {setIndex + 1} de {entry.sets.length}</span>}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-callout text-label-2">{allDone && !valid ? "Terminaste todas las series" : `Serie ${setIndex + 1} de ${entry.sets.length}${done ? ", hecha" : ""}`}</p>
+              <p className="big-number mt-1.5 -ml-1 text-[84px]">
+                {set.durationMinutes ? formatNumber(set.durationMinutes) : noWeight ? (bodyweight ? (set.reps ?? 0) : "—") : formatKg(kg)}
+                <span className="ml-2 text-[26px] font-[560] tracking-[-0.03em] text-label-2">{set.durationMinutes ? "min" : noWeight && bodyweight ? "repeticiones" : "kg"}</span>
+              </p>
+              <p className="mt-2 text-body font-[560] tracking-[-0.012em]">
+                {set.durationMinutes || (noWeight && bodyweight) ? (last ? "" : "Primera vez.") : noWeight ? `Elegí el peso para ${set.reps ?? 0} repeticiones.` : `${set.reps ?? 0} repeticiones.`} {compare ? <span className="font-normal text-label-2">{compare}</span> : null}
+              </p>
+            </>
+          )}
 
-              <div className="mx-4 mb-2 grid gap-1 rounded-[12px] bg-fill-4 px-3 py-2 text-footnote text-label-2">
-                {last ? (
-                  <p>
-                    <span className="font-semibold text-label">Última vez</span> ({formatRelativeDay(last.at).toLowerCase()}):{" "}
-                    {last.sets.map((set) => (set.durationMinutes ? `${formatNumber(set.durationMinutes)} min` : `${formatKg(set.weightKg ?? 0)}×${set.reps ?? 0}`)).join(", ")}
-                  </p>
-                ) : null}
-                <p>{suggestion.reason}</p>
-                {machine ? (
-                  <p>
-                    <span className="font-semibold text-label">{machine.name}:</span> {machine.settings}
-                  </p>
-                ) : null}
-              </div>
+          <div className="relative my-3 h-[min(31dvh,270px)]">
+            {withPlates ? (
+              <>
+                <div className="absolute top-1/2 left-0 z-10 -translate-y-1/2">
+                  <p className="mb-2 text-subhead text-label-2">{plates.plates.length > 0 ? "De cada lado" : "Barra sola"}</p>
+                  {plates.plates.length > 0 ? (
+                    <ul className="grid gap-1.5">
+                      {groupPlates(plates.plates).map(([plate, count]) => (
+                        <li key={plate} className="flex items-center gap-2.5">
+                          <span className="h-6 w-2.5 rounded-[4px]" style={{ background: plateColor[plate] }} />
+                          <span className="big-number text-[25px] !tracking-[-0.03em]">{formatNumber(plate, 2)}</span>
+                          {count > 1 ? <span className="text-subhead text-label-2">× {count}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className="mt-2.5 text-footnote text-label-3">{plates.missing > 0 ? `Faltan ${formatKg(plates.missing)} kg: no hay disco` : `Con barra de ${BAR_KG} kg`}</p>
+                </div>
+                <PlateStack kg={kg} className="absolute top-1/2 right-[-30%] h-[112%] -translate-y-1/2" />
+              </>
+            ) : (
+              <ObjectImage name={gear} className="h-full w-full" />
+            )}
+          </div>
 
-              <ul>
-                {entry.sets.map((set, setIndex) => {
-                  const key = `${entryIndex}-${setIndex}`;
-                  const isComplete = Boolean(flags[setIndex]);
-                  const isOpen = expanded === key;
+          <ul className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
+            {entry.sets.map((item, index) => {
+              const complete = isDone(entryIndex, index);
+              const active = index === setIndex;
 
-                  return (
-                    <li key={key} className="hairline-t mx-4">
-                      <div className="flex items-center gap-3 py-2.5">
-                        <button
-                          type="button"
-                          aria-label={isComplete ? `Desmarcar serie ${setIndex + 1}` : `Completar serie ${setIndex + 1}`}
-                          aria-pressed={isComplete}
-                          onClick={() => {
-                            haptic(isComplete ? 6 : 14);
-                            unlockSound();
-                            toggleSet(entryIndex, setIndex);
-                            if (!isComplete && isOpen) setExpanded(null);
-                          }}
-                          className={cn(
-                            "pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                            isComplete ? "border-tint bg-tint text-tint-contrast" : "border-fill text-label-3",
-                          )}
-                        >
-                          <IconCheck size={20} strokeWidth={3} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setExpanded(isOpen ? null : key)}
-                          aria-expanded={isOpen}
-                          className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-                        >
-                          <span className={cn("min-w-0", isComplete && "opacity-50")}>
-                            <span className="block text-caption1 font-medium uppercase tracking-wide text-label-2">
-                              Serie {setIndex + 1}
-                            </span>
-                            <span className="numeric block text-title3 font-bold">
-                              {set.durationMinutes
-                                ? `${formatNumber(set.durationMinutes)} min`
-                                : !set.weightKg && findExercise(entry.slug)?.equipment !== "Peso corporal"
-                                  ? `Elegí peso × ${set.reps ?? 0}`
-                                  : `${formatKg(set.weightKg ?? 0)} kg × ${set.reps ?? 0}`}
-                            </span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            {set.rpe ? (
-                              <span className="rounded-full bg-fill-3 px-2 py-0.5 text-caption1 font-semibold text-label-2">
-                                RPE {set.rpe}
-                              </span>
-                            ) : null}
-                            <IconChevronDown
-                              size={16}
-                              strokeWidth={2.4}
-                              className={cn("text-label-3 transition-transform", isOpen && "rotate-180")}
-                            />
-                          </span>
-                        </button>
-                      </div>
-                      <AnimatePresence initial={false}>
-                        {isOpen ? (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
-                            className="overflow-hidden"
-                          >
-                            <div className="pt-1 pb-4">
-                              <SetEditor entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
-                            </div>
-                          </motion.div>
-                        ) : null}
-                      </AnimatePresence>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <button
-                type="button"
-                onClick={() => addSet(entryIndex)}
-                className="row-press hairline-t flex w-full items-center justify-center gap-1.5 py-3 text-subhead font-semibold text-tint"
-              >
-                <IconPlus size={16} strokeWidth={2.6} />
-                Agregar serie
+              return (
+                <li key={index} className="min-w-[64px] flex-1">
+                  <button
+                    type="button"
+                    aria-label={`Serie ${index + 1}${complete ? ", hecha" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => setFocus({ entry: entryIndex, set: index })}
+                    className={cn("pressable grid h-[64px] w-full place-content-center rounded-[18px] text-center", active ? "white-tile" : complete ? "done-tile" : "bg-grouped-2 shadow-card")}
+                  >
+                    <span className="block text-[18px] font-semibold tracking-[-0.03em] tabular-nums">{item.durationMinutes ? `${formatNumber(item.durationMinutes)} min` : item.weightKg ? formatKg(item.weightKg) : bodyweight ? (item.reps ?? 0) : "—"}</span>
+                    <span className="block text-footnote opacity-75">{complete ? "hecha" : item.durationMinutes || (bodyweight && !item.weightKg) ? `serie ${index + 1}` : `${item.reps ?? 0} reps`}</span>
+                  </button>
+                </li>
+              );
+            })}
+            <li>
+              <button type="button" aria-label="Agregar serie" onClick={() => addSet(entryIndex)} className="pressable flex h-[64px] w-[44px] items-center justify-center rounded-[18px] bg-fill-4 text-label-2">
+                <IconPlus size={20} strokeWidth={2.2} />
               </button>
-            </section>
-          );
-        })}
+            </li>
+          </ul>
+
+          <div className="mt-2.5">
+            <SetEditor key={`${entryIndex}-${setIndex}`} entryIndex={entryIndex} setIndex={setIndex} set={set} weightStep={weightStep(entry.slug)} />
+          </div>
+        </section>
+
+        <Card className="grid gap-2 text-subhead text-label-2">
+          {last ? (
+            <p>
+              <span className="font-semibold text-label">Última vez</span>, {formatRelativeDay(last.at).toLowerCase()}:{" "}
+              {last.sets.map((item) => (item.durationMinutes ? `${formatNumber(item.durationMinutes)} min` : `${formatKg(item.weightKg ?? 0)}×${item.reps ?? 0}`)).join(", ")}
+            </p>
+          ) : null}
+          <p>{suggestion.reason}</p>
+          {machine ? (
+            <p>
+              <span className="font-semibold text-label">{machine.name}:</span> {machine.settings}
+            </p>
+          ) : null}
+        </Card>
+
+        <ListSection header={session.title} action={<span className="text-subhead text-label-2 tabular-nums">{doneSets} de {totals.sets} series</span>}>
+          {session.entries.map((item, index) => {
+            const count = item.sets.filter((_, position) => isDone(index, position)).length;
+
+            return (
+              <ListRow
+                key={`${item.slug}-${index}`}
+                chevron={false}
+                className={index === entryIndex ? "bg-fill-4" : undefined}
+                onClick={() => {
+                  setFocus({ entry: index, set: Math.max(pendingOf(index), 0) });
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                leading={<Thumb name={gearFor(item.slug)} />}
+                title={item.name}
+                subtitle={describeSets(item.sets).replace(/ · RPE \d+$/, "")}
+                trailing={
+                  count === item.sets.length ? (
+                    <span className="done-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
+                      <IconCheck size={17} strokeWidth={3} />
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-body font-semibold tabular-nums">
+                      {count}/{item.sets.length}
+                    </span>
+                  )
+                }
+              />
+            );
+          })}
+        </ListSection>
 
         <Button variant="gray" size="lg" block icon={<IconPlus size={18} strokeWidth={2.4} />} onClick={() => setPickerOpen(true)}>
           Agregar ejercicio
@@ -338,48 +357,27 @@ export function LiveScreen() {
           rows={3}
           value={session.notes ?? ""}
           onChange={(event) => patchSession({ notes: event.target.value })}
-          className="w-full resize-none rounded-card bg-grouped-2 p-4 text-body text-label outline-none placeholder:text-label-3"
+          className="w-full resize-none rounded-card bg-grouped-2 p-4 text-body text-label shadow-card outline-none placeholder:text-label-3"
         />
       </main>
 
-      {/* Rest timer */}
-      <AnimatePresence>
-        {resting && live.restEndsAt ? (
-          <motion.div
-            initial={{ y: 120, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 120, opacity: 0 }}
-            transition={{ type: "spring", damping: 28, stiffness: 320 }}
-            className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(env(safe-area-inset-bottom),12px)]"
-          >
-            <div className="material-thick mx-auto flex max-w-[680px] items-center gap-4 rounded-[22px] p-3 pr-4 shadow-float">
-              <ProgressRing value={restRemaining / live.restDuration} color="var(--tint)" size={64} stroke={6}>
-                <span className="numeric text-subhead font-bold">{formatDuration(restRemaining)}</span>
-              </ProgressRing>
-              <p className="sr-only">Descanso</p>
-              <div className="ml-auto flex items-center gap-2">
-                <RestButton
-                  label="−15"
-                  onClick={() => setRest(Math.max(live.restEndsAt! - 15_000, Date.now()), Math.max(live.restDuration - 15, 15))}
-                />
-                <RestButton label="+15" onClick={() => setRest(live.restEndsAt! + 15_000, live.restDuration + 15)} />
-                <button
-                  type="button"
-                  onClick={() => setRest(null)}
-                  className="pressable h-10 rounded-full bg-tint px-4 text-subhead font-semibold text-tint-contrast"
-                >
-                  Saltar
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-b from-transparent to-bg to-55% px-5 pt-8 pb-[max(env(safe-area-inset-bottom),14px)]">
+        <div className="mx-auto max-w-[680px]">
+          {allDone && !valid ? (
+            <Button size="lg" block onClick={() => setFinishOpen(true)}>
+              Terminar entrenamiento
+            </Button>
+          ) : (
+            <Button size="lg" block variant={done ? "gray" : "filled"} onClick={mark}>
+              {done ? "Desmarcar serie" : "Serie hecha"}
+            </Button>
+          )}
+        </div>
+      </div>
 
-      <ExercisePickerSheet open={pickerOpen} onOpenChange={setPickerOpen} dark />
+      <ExercisePickerSheet open={pickerOpen} onOpenChange={setPickerOpen} />
 
       <ActionSheet
-        dark
         open={finishOpen}
         onOpenChange={setFinishOpen}
         title="Terminar entrenamiento"
@@ -392,7 +390,6 @@ export function LiveScreen() {
       />
 
       <ActionSheet
-        dark
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
         message="Se pierden las series marcadas. El plan se mantiene."
@@ -418,14 +415,13 @@ function Summary({ record, records, onClose }: { record: WorkoutRecord; records:
   const volume = sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0);
 
   return (
-    <div className="theme-dark flex min-h-dvh flex-col bg-black px-5 pt-[calc(env(safe-area-inset-top)+48px)] pb-[calc(env(safe-area-inset-bottom)+20px)] text-label">
+    <div className="relative isolate flex min-h-dvh flex-col px-5 pt-[calc(env(safe-area-inset-top)+24px)] pb-[max(env(safe-area-inset-bottom),20px)]">
+      <Glow color={records.length > 0 ? glowFor("trofeo") : "#1d6a4a"} y={190} />
       <div className="mx-auto grid w-full max-w-[520px] flex-1 content-center gap-6">
-        <div className="grid justify-items-center gap-3 text-center">
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-tint text-tint-contrast">
-            {records.length > 0 ? <IconTrophy size={38} /> : <IconCheck size={38} strokeWidth={2.6} />}
-          </span>
-          <h1 className="text-title1 font-bold">{records.length > 0 ? (records.length === 1 ? "¡Récord nuevo!" : `¡${records.length} récords nuevos!`) : "Entrenamiento guardado"}</h1>
-          <p className="text-subhead text-label-2">{record.title}</p>
+        <ObjectImage name={records.length > 0 ? "trofeo" : gearFor(record.entries[0]?.slug)} className="mx-auto h-[30dvh] w-full" />
+        <div className="text-center">
+          <h1 className="big-number text-[40px] !leading-[1.05]">{records.length > 0 ? (records.length === 1 ? "¡Récord nuevo!" : `¡${records.length} récords nuevos!`) : "Entrenamiento guardado"}</h1>
+          <p className="mt-2 text-body text-label-2">{record.title}</p>
         </div>
         <div className="grid grid-cols-3 gap-2">
           <LiveStat label="Tiempo" value={formatDuration(record.durationSeconds ?? 0)} />
@@ -433,22 +429,17 @@ function Summary({ record, records, onClose }: { record: WorkoutRecord; records:
           <LiveStat label="Volumen" value={formatVolume(volume)} />
         </div>
         {records.length > 0 ? (
-          <ul className="grid gap-2">
+          <ListSection>
             {records.map((item) => (
-              <li key={item.slug} className="flex items-center justify-between gap-3 rounded-[14px] bg-grouped-2 px-4 py-3">
-                <span className="min-w-0">
-                  <span className="block truncate text-headline font-semibold">{item.name}</span>
-                  <span className="block text-footnote text-label-2">
-                    {recordLabel[item.kind]} · antes {formatNumber(item.previous)}
-                  </span>
-                </span>
-                <span className="numeric shrink-0 text-title3 font-bold text-tint">
-                  {formatNumber(item.value)}
-                  {item.kind === "repeticiones" ? "" : " kg"}
-                </span>
-              </li>
+              <ListRow
+                key={item.slug}
+                leading={<Thumb name={gearFor(item.slug)} />}
+                title={item.name}
+                subtitle={`${recordLabel[item.kind]}, antes ${formatNumber(item.previous)}`}
+                value={`${formatNumber(item.value)}${item.kind === "repeticiones" ? "" : " kg"}`}
+              />
             ))}
-          </ul>
+          </ListSection>
         ) : null}
       </div>
       <div className="mx-auto w-full max-w-[520px] pt-6">
@@ -462,20 +453,16 @@ function Summary({ record, records, onClose }: { record: WorkoutRecord; records:
 
 function LiveStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[14px] bg-grouped-2 px-3 py-2.5">
-      <p className="text-caption1 font-medium text-label-2">{label}</p>
-      <p className="numeric text-title3 font-bold">{value}</p>
+    <div className="rounded-[20px] bg-grouped-2 px-3.5 py-3 shadow-card">
+      <p className="text-footnote text-label-2">{label}</p>
+      <p className="text-title3 font-semibold tracking-[-0.035em] tabular-nums">{value}</p>
     </div>
   );
 }
 
 function RestButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="pressable numeric h-10 w-12 rounded-full bg-fill-3 text-subhead font-semibold text-label"
-    >
+    <button type="button" onClick={onClick} className="pressable h-[46px] w-[46px] rounded-full bg-fill-3 text-subhead font-semibold tabular-nums shadow-card">
       {label}
     </button>
   );
