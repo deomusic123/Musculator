@@ -26,19 +26,26 @@ export function dayKey(value: Date | string | number) {
 
 /**
  * 1RM estimado con Epley, contando las repeticiones en reserva (10 - RPE).
- * Por encima de 12 repeticiones totales deja de ser confiable y no se calcula.
+ * Por encima de 12 repeticiones totales deja de ser confiable y no se calcula,
+ * salvo en aislamiento, donde se acepta hasta 20 para poder seguir la evolucion.
  */
-export function estimateOneRepMax(set: WorkoutDraftSet): number | null {
+export function estimateOneRepMax(set: WorkoutDraftSet, maxReps = 12): number | null {
   if (!set.weightKg || !set.reps) return null;
   const toFailure = set.reps + (set.rpe ? clamp(10 - set.rpe, 0, 4) : 0);
-  if (toFailure > 12) return null;
+  if (toFailure > maxReps) return null;
 
   return round1(toFailure === 1 ? set.weightKg : set.weightKg * (1 + toFailure / 30));
+}
+
+/** En estas maquinas los kilos son ayuda: menos es mejor. */
+export function isAssisted(slug: string) {
+  return slug === "assisted-pull-up" || slug === "assisted-dip";
 }
 
 export interface ExercisePoint {
   at: string;
   oneRepMax: number | null;
+  /** El peso mas alto. En maquinas asistidas, la ayuda mas baja. */
   topWeight: number;
   topReps: number;
   volume: number;
@@ -47,12 +54,15 @@ export interface ExercisePoint {
 
 /** Historia de un ejercicio, de la mas vieja a la mas nueva. */
 export function exerciseHistory(records: WorkoutRecord[], slug: string): ExercisePoint[] {
+  const assisted = isAssisted(slug);
+  const maxReps = findExercise(slug)?.isCompound ? 12 : 20;
+
   return records
     .flatMap((record) => {
       const sets = record.entries.filter((entry) => entry.slug === slug).flatMap((entry) => entry.sets);
       if (sets.length === 0) return [];
-      const topWeight = Math.max(...sets.map((set) => set.weightKg ?? 0));
-      const maxes = sets.map(estimateOneRepMax).filter((value): value is number => value !== null);
+      const topWeight = (assisted ? Math.min : Math.max)(...sets.map((set) => set.weightKg ?? 0));
+      const maxes = assisted ? [] : sets.map((set) => estimateOneRepMax(set, maxReps)).filter((value): value is number => value !== null);
 
       return [
         {
@@ -60,7 +70,7 @@ export function exerciseHistory(records: WorkoutRecord[], slug: string): Exercis
           oneRepMax: maxes.length ? Math.max(...maxes) : null,
           topWeight,
           topReps: Math.max(...sets.filter((set) => (set.weightKg ?? 0) === topWeight).map((set) => set.reps ?? 0)),
-          volume: sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0),
+          volume: assisted ? 0 : sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.weightKg ?? 0), 0),
           sets,
         },
       ];
@@ -71,7 +81,7 @@ export function exerciseHistory(records: WorkoutRecord[], slug: string): Exercis
 export interface PersonalRecord {
   slug: string;
   name: string;
-  kind: "fuerza" | "peso" | "repeticiones";
+  kind: "fuerza" | "peso" | "repeticiones" | "ayuda";
   value: number;
   previous: number;
 }
@@ -83,6 +93,13 @@ export function newRecords(before: WorkoutRecord[], current: WorkoutRecord): Per
     const now = exerciseHistory([current], slug)[0];
     if (!now || past.length === 0) return [];
     const name = findExercise(slug)?.name ?? slug;
+    if (isAssisted(slug)) {
+      const leastHelp = Math.min(...past.map((point) => point.topWeight));
+      const bestReps = Math.max(...past.filter((point) => point.topWeight === leastHelp).map((point) => point.topReps));
+      // Sacar ayuda y no poder ni 5 repeticiones no es una marca.
+      if (now.topWeight < leastHelp) return now.topReps >= 5 ? [{ slug, name, kind: "ayuda", value: now.topWeight, previous: leastHelp }] : [];
+      return now.topWeight === leastHelp && now.topReps > bestReps ? [{ slug, name, kind: "repeticiones", value: now.topReps, previous: bestReps }] : [];
+    }
     const bestMax = Math.max(0, ...past.map((point) => point.oneRepMax ?? 0));
     const bestWeight = Math.max(...past.map((point) => point.topWeight));
 
@@ -112,10 +129,11 @@ export function repRange(slug: string, goal: Profile["goal"]): [number, number] 
   return goal === "fuerza" ? [4, 6] : [6, 10];
 }
 
-export function weightStep(slug: string) {
+/** Salto de peso habitual. Las mancuernas chicas vienen de a 1 kg. */
+export function weightStep(slug: string, weightKg?: number) {
   const exercise = findExercise(slug);
   if (!exercise) return 2.5;
-  if (exercise.equipment === "Mancuernas") return 2;
+  if (exercise.equipment === "Mancuernas") return weightKg !== undefined && weightKg < 10 ? 1 : 2;
   if (exercise.isCompound && exercise.category === "Pierna") return 5;
 
   return 2.5;
@@ -124,9 +142,59 @@ export function weightStep(slug: string) {
 const kg = (value: number) => `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })} kg`;
 const toStep = (value: number, step: number) => Math.max(step, Math.round(value / step) * step);
 
+const isWork = (set: WorkoutDraftSet, top: number) => (set.weightKg ?? 0) >= top * 0.9;
+const workReps = (point: ExercisePoint) => point.sets.filter((set) => isWork(set, point.topWeight)).map((set) => set.reps ?? 0);
+
+/** Sesiones seguidas con el peso actual, de la mas nueva hacia atras. */
+function sameWeightRun(history: ExercisePoint[]) {
+  const top = history.at(-1)?.topWeight;
+  let start = history.length;
+  while (start > 0 && history[start - 1]!.topWeight === top) start -= 1;
+
+  return history.slice(start);
+}
+
+/** Cuatro sesiones con el mismo peso y las dos ultimas no superan a las anteriores. */
+function isStuck(run: ExercisePoint[]) {
+  if (run.length < 4) return false;
+  const average = run.map((point) => mean(workReps(point)) ?? 0);
+
+  return Math.max(...average.slice(-2)) <= Math.max(...average.slice(0, -2));
+}
+
+/** Los kilos son ayuda: progresar es sacarla. */
+function suggestAssisted(last: ExercisePoint, low: number, high: number, step: number, days: number): Suggestion {
+  const help = last.topWeight;
+  const work = last.sets.filter((set) => (set.weightKg ?? 0) <= help + step / 2);
+  const reps = work.map((set) => set.reps ?? 0);
+  const effort = mean(work.flatMap((set) => (set.rpe ? [set.rpe] : []))) ?? 8;
+  const withHelp = (weightKg: number, next: number) => last.sets.map((set) => ({ ...set, weightKg, reps: next, rpe: 8 }));
+
+  if (days > 21) {
+    const weightKg = help + step * 2;
+    return { sets: withHelp(weightKg, low), action: "retomar", last, reason: `Pasaron ${Math.round(days)} días. Retomá con ${kg(weightKg)} de ayuda.` };
+  }
+  if (Math.min(...reps) >= high && help > 0) {
+    const weightKg = Math.max(0, help - step);
+    return { sets: withHelp(weightKg, low), action: "subir", last, reason: weightKg > 0 ? `Completaste ${high} en todas las series: bajá la ayuda a ${kg(weightKg)}.` : `Completaste ${high} en todas las series: probá sin ayuda.` };
+  }
+  if ((mean(reps) ?? 0) < low && (effort >= 9.5 || (mean(reps) ?? 0) < low - 2)) {
+    const weightKg = help + step;
+    return { sets: withHelp(weightKg, low), action: "bajar", last, reason: `Quedaste abajo de ${low} repeticiones: sumá ayuda, ${kg(weightKg)}.` };
+  }
+
+  return {
+    sets: last.sets.map((set) => ({ ...set, reps: clamp((set.reps ?? low) + 1, low, Math.max(high, set.reps ?? 0)), rpe: 8 })),
+    action: "repetir",
+    last,
+    reason: `Misma ayuda, buscá una repetición más. Cuando hagas ${high} en todas, bajás la ayuda.`,
+  };
+}
+
 /** Doble progresion: primero se completan las repeticiones, despues sube el peso. */
 export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profile["goal"], now = Date.now()): Suggestion {
-  const last = exerciseHistory(records, slug).at(-1) ?? null;
+  const history = exerciseHistory(records, slug);
+  const last = history.at(-1) ?? null;
   const [low, high] = repRange(slug, goal);
 
   if (!last) {
@@ -137,62 +205,93 @@ export function suggestNext(records: WorkoutRecord[], slug: string, goal: Profil
     return { sets: last.sets.map((set) => ({ ...set })), action: "repetir", last, reason: "Mismo tiempo que la última vez." };
   }
 
-  const step = weightStep(slug);
   const days = (now - new Date(last.at).getTime()) / DAY;
 
+  if (isAssisted(slug)) return suggestAssisted(last, low, high, weightStep(slug), days);
+
   if (last.topWeight === 0) {
+    const limit = (mean(last.sets.flatMap((set) => (set.rpe ? [set.rpe] : []))) ?? 8) >= 9.5;
+
     return {
-      sets: last.sets.map((set) => ({ ...set, reps: (set.reps ?? low) + 1 })),
-      action: "subir",
+      sets: last.sets.map((set) => ({ ...set, reps: (set.reps ?? low) + (limit ? 0 : 1), rpe: 8 })),
+      action: limit ? "repetir" : "subir",
       last,
-      reason: "Una repetición más por serie que la última vez.",
+      reason: limit ? "Llegaste al límite: repetí lo mismo hasta que te sobre una." : last.topReps >= 20 ? "Ya hacés 20 o más: sumá peso o pasá a una variante más difícil." : "Una repetición más por serie que la última vez.",
     };
   }
 
+  const step = weightStep(slug, last.topWeight);
+  const lighter = (ratio: number) => {
+    const small = weightStep(slug, last.topWeight * ratio);
+
+    return Math.max(Math.min(toStep(last.topWeight * ratio, small), last.topWeight - small), Math.min(small, last.topWeight));
+  };
+
   if (days > 21) {
-    const weightKg = toStep(last.topWeight * 0.9, step);
+    const weightKg = lighter(0.9);
 
     return {
       sets: last.sets.map((set) => ({ ...set, weightKg: Math.min(set.weightKg ?? 0, weightKg), rpe: 7 })),
       action: "retomar",
       last,
-      reason: `Pasaron ${Math.round(days)} días. Retomá con ${kg(weightKg)} (10% menos).`,
+      reason: weightKg < last.topWeight ? `Pasaron ${Math.round(days)} días. Retomá con ${kg(weightKg)}.` : `Pasaron ${Math.round(days)} días. Retomá con el mismo peso, sin llegar al límite.`,
     };
   }
 
   // Las series livianas de aproximacion no cuentan para decidir.
-  const work = last.sets.filter((set) => (set.weightKg ?? 0) >= last.topWeight * 0.9);
+  const work = last.sets.filter((set) => isWork(set, last.topWeight));
   const effort = mean(work.flatMap((set) => (set.rpe ? [set.rpe] : []))) ?? 8;
-  const reps = work.map((set) => set.reps ?? 0);
-  const isWork = (set: WorkoutDraftSet) => (set.weightKg ?? 0) >= last.topWeight * 0.9;
+  const reps = workReps(last);
+  const average = mean(reps) ?? 0;
+  const change = (weightKg: number, next: number) => last.sets.map((set) => (isWork(set, last.topWeight) ? { ...set, weightKg, reps: next, rpe: 8 } : { ...set }));
 
-  if (Math.min(...reps) >= high && effort <= 9.5) {
-    const weightKg = last.topWeight + step;
+  const heavier = last.topWeight + step;
+  /** Repeticiones que saldrian con el peso nuevo dejando 2 en reserva, si las de hoy fueron al esfuerzo anotado. */
+  const landing = (from: number) => Math.floor(30 * ((last.topWeight / heavier) * (1 + (from + clamp(10 - effort, 0, 4)) / 30) - 1)) - 2;
+  // Con pesos chicos un salto es enorme (de 4 a 5 kg es 25%): antes se completan mas repeticiones.
+  const needed = step / last.topWeight > 0.1 ? high + 5 : high;
+
+  if (Math.min(...reps) >= needed && effort <= 9.5) {
+    const next = needed > high ? clamp(landing(Math.min(...reps)), low - 2, low) : low;
 
     return {
-      sets: last.sets.map((set) => (isWork(set) ? { ...set, weightKg, reps: low, rpe: 8 } : { ...set })),
+      sets: change(heavier, next),
       action: "subir",
       last,
-      reason: `Completaste ${high} repeticiones en todas las series: subí a ${kg(weightKg)}.`,
+      reason: `Completaste ${needed} repeticiones en todas las series: subí a ${kg(heavier)}.`,
     };
   }
 
-  if ((mean(reps) ?? 0) < low && effort >= 9.5) {
-    const weightKg = Math.min(toStep(last.topWeight * 0.95, step), last.topWeight - step) || step;
+  const run = sameWeightRun(history);
+  const previous = run.at(-2);
+  // Sin esfuerzo anotado tambien se nota: quedar muy abajo, o abajo dos veces seguidas.
+  const tooHeavy = average < low && (effort >= 9.5 || average < low - 2 || (previous !== undefined && (mean(workReps(previous)) ?? low) < low && average <= (mean(workReps(previous)) ?? 0)));
 
+  if (tooHeavy && lighter(0.95) < last.topWeight) {
     return {
-      sets: last.sets.map((set) => (isWork(set) ? { ...set, weightKg: Math.max(weightKg, step), reps: low, rpe: 8 } : { ...set })),
+      sets: change(lighter(0.95), low),
       action: "bajar",
       last,
-      reason: `Quedaste abajo de ${low} repeticiones y al límite: bajá a ${kg(Math.max(weightKg, step))}.`,
+      reason: `Quedaste abajo de ${low} repeticiones: bajá a ${kg(lighter(0.95))}.`,
     };
   }
 
+  if (isStuck(run) && lighter(0.9) < last.topWeight) {
+    return {
+      sets: change(lighter(0.9), Math.round((low + high) / 2)),
+      action: "bajar",
+      last,
+      reason: `Llevás ${run.length} sesiones sin mejorar con ${kg(last.topWeight)}. Bajá a ${kg(lighter(0.9))}, recuperá y volvé a subir.`,
+    };
+  }
+
+  const limit = effort >= 9.5;
+
   return {
-    sets: last.sets.map((set) => (isWork(set) ? { ...set, reps: clamp((set.reps ?? low) + 1, low, Math.max(high, set.reps ?? 0)), rpe: 8 } : { ...set })),
+    sets: last.sets.map((set) => (isWork(set, last.topWeight) ? { ...set, reps: clamp((set.reps ?? low) + (limit ? 0 : 1), low, Math.max(needed, set.reps ?? 0)), rpe: 8 } : { ...set })),
     action: "repetir",
     last,
-    reason: `Mismo peso, buscá una repetición más. Subís cuando hagas ${high} en todas.`,
+    reason: limit ? `Llegaste al límite: repetí el mismo peso hasta que te sobre una. Subís cuando hagas ${needed} en todas.` : `Mismo peso, buscá una repetición más. Subís cuando hagas ${needed} en todas.`,
   };
 }
 
@@ -340,17 +439,123 @@ export function latestWeight(days: DayLog[]) {
   return days.filter((day) => day.weightKg !== null).sort((left, right) => right.day.localeCompare(left.day))[0]?.weightKg ?? null;
 }
 
-/** Kilos por semana, por regresion lineal. Pide 4 pesajes repartidos en 10 dias o mas. */
-export function weightTrend(days: DayLog[]) {
+export interface WeightSlope {
+  /** Kilos por semana. */
+  perWeek: number;
+  /** Error tipico de ese numero, por las subas y bajas de un dia a otro. */
+  error: number;
+  /** Dias entre el primer pesaje y el ultimo. */
+  span: number;
+}
+
+/** Tendencia por regresion lineal. Pide 4 pesajes repartidos en 10 dias o mas. */
+export function weightSlope(days: DayLog[]): WeightSlope | null {
   const points = days.filter((day) => day.weightKg !== null).map((day) => ({ x: new Date(`${day.day}T12:00:00`).getTime() / DAY, y: day.weightKg! }));
   if (points.length < 4) return null;
   const xs = points.map((point) => point.x);
-  if (Math.max(...xs) - Math.min(...xs) < 10) return null;
+  const span = Math.max(...xs) - Math.min(...xs);
+  if (span < 10) return null;
   const mx = mean(xs)!;
   const my = mean(points.map((point) => point.y))!;
-  const slope = points.reduce((sum, point) => sum + (point.x - mx) * (point.y - my), 0) / points.reduce((sum, point) => sum + (point.x - mx) ** 2, 0);
+  const spread = points.reduce((sum, point) => sum + (point.x - mx) ** 2, 0);
+  const slope = points.reduce((sum, point) => sum + (point.x - mx) * (point.y - my), 0) / spread;
+  const residual = Math.sqrt(points.reduce((sum, point) => sum + (point.y - my - slope * (point.x - mx)) ** 2, 0) / (points.length - 2));
 
-  return Math.round(slope * 7 * 100) / 100;
+  // El agua del cuerpo cambia por rachas, no al azar: el error real es mayor que el de manual.
+  return { perWeek: slope * 7, error: ((Math.max(residual, 0.4) * 1.5) / Math.sqrt(spread)) * 7, span };
+}
+
+/** Kilos por semana, con dos decimales. */
+export function weightTrend(days: DayLog[]) {
+  const slope = weightSlope(days);
+
+  return slope && Math.round(slope.perWeek * 100) / 100;
+}
+
+/** Con el ciclo menstrual el peso sube y baja en unas 4 semanas: hacen falta dos ciclos para ver la tendencia. */
+const weightWindow = (sex: Profile["sex"]) => (sex === "f" ? { days: 56, span: 40 } : { days: 28, span: 14 });
+
+const lastDays = (days: DayLog[], count: number, now: number) => days.filter((day) => day.day > dayKey(now - count * DAY) && day.day <= dayKey(now));
+
+/** La tendencia que sirve para decidir: null mientras no haya pesajes suficientes. */
+export function steadySlope(days: DayLog[], sex: Profile["sex"], now = Date.now()): WeightSlope | null {
+  const window = weightWindow(sex);
+  const slope = weightSlope(lastDays(days, window.days, now));
+
+  return slope && slope.span >= window.span ? slope : null;
+}
+
+export type WeightSignal = "quieto" | "baja-rapido" | "sube-rapido" | "se-mueve" | "bien";
+
+/** Ritmo esperado en % del peso por semana, para que valga igual con 50 que con 130 kg. */
+const weightPace: Record<Profile["goal"], [number, number]> = { volumen: [0.05, 0.5], definicion: [-1, -0.15], mantenimiento: [-0.3, 0.3], fuerza: [-0.3, 0.5] };
+
+/** Solo avisa cuando el desvio es mas grande que el ruido de la balanza. */
+export function weightSignal(slope: WeightSlope, weightKg: number, goal: Profile["goal"]): WeightSignal {
+  const [min, max] = weightPace[goal].map((percent) => (percent * weightKg) / 100) as [number, number];
+  if (slope.perWeek + slope.error < min) return goal === "definicion" ? "baja-rapido" : goal === "volumen" ? "quieto" : "se-mueve";
+  if (slope.perWeek - slope.error > max) return goal === "definicion" ? "quieto" : goal === "volumen" ? "sube-rapido" : "se-mueve";
+
+  return "bien";
+}
+
+/* ------------------------------------------------------- Calorias que aprenden */
+
+export type DayTotals = ReturnType<typeof mealTotals> & { day: string };
+
+/**
+ * Dias con la comida cargada entera. Hoy no cuenta porque no termino, y un dia
+ * por debajo del 60% de lo habitual es un dia a medio cargar.
+ */
+export function completeDays(meals: Meal[], today: string, usualKcal?: number | null) {
+  const byDay = new Map<string, Meal[]>();
+  meals.forEach((meal) => meal.day < today && byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal]));
+  const all: DayTotals[] = Array.from(byDay, ([day, list]) => ({ day, ...mealTotals(list) }));
+  const sorted = all.map((day) => day.kcal).sort((left, right) => left - right);
+  const usual = usualKcal ?? sorted[Math.floor(sorted.length * 0.75)] ?? 0;
+  const complete = all.filter((day) => day.kcal > 0 && day.kcal >= usual * 0.6);
+
+  return { complete, partial: all.length - complete.length };
+}
+
+const KCAL_PER_KG = 7700;
+
+/**
+ * Gasto real: lo que comio menos lo que explica el cambio de peso. Se mezcla con
+ * la formula segun que tan firme es la medicion y nunca se aleja mas de 25%.
+ */
+export function learnedMaintenance({ profile, meals, days }: Pick<DossierInput, "profile" | "meals" | "days">, formula: number, now = Date.now()): number | null {
+  const slope = steadySlope(days, profile.sex, now);
+  if (!slope) return null;
+  const { days: length } = weightWindow(profile.sex);
+  const from = dayKey(now - length * DAY);
+  const { complete } = completeDays(meals.filter((meal) => meal.day > from), dayKey(now), formula);
+  if (complete.length < 14 || complete.length < slope.span * 0.5) return null;
+  const kcal = complete.map((day) => day.kcal);
+  const average = mean(kcal)!;
+  const deviation = Math.sqrt(mean(kcal.map((value) => (value - average) ** 2))!);
+  const measured = average - (slope.perWeek * KCAL_PER_KG) / 7;
+  const measuredError = Math.hypot((slope.error * KCAL_PER_KG) / 7, deviation / Math.sqrt(kcal.length), 60);
+  const formulaError = formula * 0.1;
+  const trust = formulaError ** 2 / (formulaError ** 2 + measuredError ** 2);
+
+  return Math.round(clamp(formula + (measured - formula) * trust, formula * 0.75, formula * 1.25) / 10) * 10;
+}
+
+export interface PersonalTargets extends NutritionTargets {
+  /** true = el gasto sale de sus comidas y su peso; false = de la formula. */
+  learned: boolean;
+}
+
+/** Los objetivos del dia, corregidos con el gasto real cuando ya se puede medir. */
+export function personalTargets(data: Pick<DossierInput, "profile" | "meals" | "days">, now = Date.now()): PersonalTargets | null {
+  const base = nutritionTargets(data.profile, latestWeight(data.days), new Date(now));
+  if (!base) return null;
+  const maintenance = learnedMaintenance(data, base.maintenance, now);
+  if (maintenance === null) return { ...base, learned: false };
+  const kcal = Math.round((maintenance * (base.kcal / base.maintenance)) / 10) * 10;
+
+  return { ...base, maintenance, kcal, carbs: Math.max(0, Math.round((kcal - base.protein * 4 - base.fat * 9) / 4)), learned: true };
 }
 
 /* ----------------------------------------------------------------- Ficha */
@@ -369,11 +574,12 @@ export function buildDossier({ profile, workouts, meals, days }: DossierInput, w
   const fromKey = dayKey(from);
   const rangeDays = days.filter((day) => day.day >= fromKey);
   const weight = latestWeight(days);
-  const targets = nutritionTargets(profile, weight, new Date(now));
+  const targets = personalTargets({ profile, meals, days }, now);
+  // Quien recien empieza no entreno "0,5 veces por semana": se divide por lo que lleva usando la app.
+  const started = Math.min(now, ...workouts.map((record) => new Date(record.startedAt).getTime()));
+  const weeksSince = (limit: number) => clamp((now - started) / (7 * DAY), 1, limit);
 
-  const byDay = new Map<string, Meal[]>();
-  meals.filter((meal) => meal.day >= fromKey).forEach((meal) => byDay.set(meal.day, [...(byDay.get(meal.day) ?? []), meal]));
-  const dayTotals = Array.from(byDay.values(), mealTotals);
+  const { complete: dayTotals, partial } = completeDays(meals.filter((meal) => meal.day >= fromKey), dayKey(now), targets?.kcal);
   const avg = (key: "kcal" | "protein" | "carbs" | "fat") => {
     const value = mean(dayTotals.map((total) => total[key]));
     return value === null ? null : Math.round(value);
@@ -393,9 +599,9 @@ export function buildDossier({ profile, workouts, meals, days }: DossierInput, w
     weightKg: weight ?? profile.weightKg,
     weightTrendPerWeek: weightTrend(rangeDays),
     sessions: inRange.length,
-    sessionsPerWeek: round1(inRange.length / weeks),
+    sessionsPerWeek: round1(inRange.length / weeksSince(weeks)),
     averageMinutes: minutes === null ? null : Math.round(minutes),
-    muscles: Array.from(recent, ([muscle, sets]) => ({ muscle, setsPerWeek: round1(sets / 4), lastWeek: lastWeek.get(muscle) ?? 0 })).sort((left, right) => right.setsPerWeek - left.setsPerWeek),
+    muscles: Array.from(recent, ([muscle, sets]) => ({ muscle, setsPerWeek: round1(sets / weeksSince(4)), lastWeek: lastWeek.get(muscle) ?? 0 })).sort((left, right) => right.setsPerWeek - left.setsPerWeek),
     exercises: slugs
       .map((slug) => {
         const points = exerciseHistory(inRange, slug);
@@ -406,6 +612,7 @@ export function buildDossier({ profile, workouts, meals, days }: DossierInput, w
         return {
           slug,
           name: findExercise(slug)?.name ?? slug,
+          assisted: isAssisted(slug),
           sessions: points.length,
           lastTopSet: { weightKg: points.at(-1)!.topWeight, reps: points.at(-1)!.topReps },
           firstOneRepMax: first,
@@ -415,7 +622,7 @@ export function buildDossier({ profile, workouts, meals, days }: DossierInput, w
         };
       })
       .sort((left, right) => right.sessions - left.sessions),
-    nutrition: { targets, daysLogged: dayTotals.length, kcal: avg("kcal"), protein: avg("protein"), carbs: avg("carbs"), fat: avg("fat") },
+    nutrition: { targets, daysLogged: dayTotals.length, daysPartial: partial, kcal: avg("kcal"), protein: avg("protein"), carbs: avg("carbs"), fat: avg("fat") },
     sleep: { average: sleep === null ? null : round1(sleep), daysLogged: rangeDays.filter((day) => day.sleepHours !== null).length },
     pains: rangeDays.filter((day) => day.pain).map((day) => ({ day: day.day, note: day.pain! })),
     recovery: muscleRecovery(workouts, now),

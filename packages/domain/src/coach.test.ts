@@ -39,7 +39,7 @@ test("progresion: repite, baja, retoma y primera vez", () => {
 });
 test("progresion: con pesos chicos nunca queda en cero ni negativo", () => {
   const s = suggestNext([rec(5, "lateral-raise", x(3, 6, 2, 10))], "lateral-raise", "volumen", NOW);
-  assert.ok(s.sets.every((set) => set.weightKg! >= 2));
+  assert.ok(s.sets.every((set) => set.weightKg! >= 1));
 });
 test("progresion: las series de aproximacion no cambian", () => {
   const s = suggestNext([rec(5, "back-squat", [{ reps: 10, weightKg: 40, rpe: 5 }, ...x(3, 10, 100)])], "back-squat", "volumen", NOW);
