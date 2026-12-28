@@ -24,12 +24,12 @@ const tabs = [
 /** Cuatro secciones y una sola camara, para maquinas y comidas. */
 export function TabBar() {
   const pathname = usePathname();
-  const { live, totals, completed, today } = useTraining();
+  const { live, totals, completed } = useTraining();
   const now = useNow(Boolean(live));
   const done = completed.flat().filter(Boolean).length;
   const [cameraOpen, setCameraOpen] = useState(false);
   const machine = useMachinePhoto();
-  const meal = useMealSheet(today);
+  const meal = useMealSheet();
 
   // El coach es una pantalla entera, con su propio cuadro para escribir.
   if (pathname === "/coach") return null;

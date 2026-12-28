@@ -1,13 +1,13 @@
 "use client";
 
 import type { Meal, MealItem } from "@musculator/contracts";
-import { mealTotals } from "@musculator/domain";
+import { dayKey, mealTotals } from "@musculator/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { ConfidenceBadge, type Confidence } from "@/components/ui/confidence";
 import { CountUp } from "@/components/ui/count-up";
 import { FieldRow, SearchField } from "@/components/ui/controls";
-import { IconPlus, IconTrash } from "@/components/ui/icons";
+import { IconChevronLeft, IconChevronRight, IconPlus, IconTrash } from "@/components/ui/icons";
 import { ListRow, ListSection } from "@/components/ui/list";
 import { MealImage, Thumb } from "@/components/ui/object";
 import { Analyzing, usePhotoPicker } from "@/components/ui/photo-button";
@@ -15,7 +15,7 @@ import { Sheet, SheetTextButton } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import type { PlateQuestion, PlateResult } from "@/lib/server/ai/meal";
 import { newId, useTraining } from "@/lib/store/training-store";
-import { formatNumber } from "@/lib/training/metrics";
+import { dayName, eatenAtFor, formatNumber, shiftDay } from "@/lib/training/metrics";
 import { plateRange } from "@/lib/training/plate";
 import { cn } from "@/lib/ui/cn";
 import { foodPicture, mealPictures } from "@/lib/ui/objects";
@@ -50,11 +50,6 @@ function mealName(date: Date) {
   return hour < 11 ? "Desayuno" : hour < 15 ? "Almuerzo" : hour < 20 ? "Merienda" : "Cena";
 }
 
-/** Hora real si es hoy; mediodia si se carga otro dia. */
-function eatenAt(day: string, today: string) {
-  return (day === today ? new Date() : new Date(`${day}T12:00:00`)).toISOString();
-}
-
 /** Todo cambia en proporcion a los gramos. */
 function withGrams(item: DraftItem, grams: number): DraftItem {
   const ratio = item.grams > 0 ? grams / item.grams : 0;
@@ -85,22 +80,29 @@ function keepWeighed(item: DraftItem, before: DraftItem[] = []): DraftItem {
   return same ? { ...withGrams(item, same.grams), seenGrams: same.seenGrams } : item;
 }
 
+/** Una comida nueva es siempre de hoy, aunque se este mirando otro dia: el dia se cambia a la vista, en el editor. */
+function newMoment() {
+  const now = new Date();
+
+  return { day: dayKey(now), eatenAt: now.toISOString() };
+}
+
 /** Abrir una comida: por foto, a mano o una ya guardada. */
-export function useMealSheet(day: string) {
-  const { today, removeDoc } = useTraining();
+export function useMealSheet(onSaved?: (day: string) => void) {
+  const { removeDoc } = useTraining();
   const toast = useToast();
   const [draft, setDraft] = useState<MealDraft | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const attempt = useRef(0);
 
-  const analyze = async (photo: Photo, notes: string[] = [], again?: { draft: MealDraft; name: string; items: DraftItem[] }) => {
+  const analyze = async (photo: Photo, notes: string[] = [], again?: { draft: MealDraft; day: string; name: string; items: DraftItem[] }) => {
     const current = ++attempt.current;
     setPreview(photo.preview);
     try {
       const plate = await postJson<PlateResult>("/api/ai/meal", { image: photo.base64, note: [...notes, ...(again ? weighedNote(again.items) : [])].join(". ") });
       if (current !== attempt.current) return;
-      const base = again?.draft ?? { day, eatenAt: eatenAt(day, today) };
+      const base = again ? { day: again.day, eatenAt: eatenAtFor(again.day, again.draft) } : newMoment();
       // Lo agregado a mano no estaba en la foto: se conserva.
       const added = again?.items.filter((item) => item.seenGrams === undefined) ?? [];
       const renamed = again && again.name !== again.draft.name;
@@ -128,7 +130,7 @@ export function useMealSheet(day: string) {
     openPhoto: picker.open,
     openManual: () => {
       setSaved(false);
-      setDraft({ id: newId(), day, eatenAt: eatenAt(day, today), name: mealName(new Date()), source: "manual", items: [], questions: [], notes: [] });
+      setDraft({ id: newId(), ...newMoment(), name: mealName(new Date()), source: "manual", items: [], questions: [], notes: [] });
     },
     openMeal: (meal: Meal) => {
       setSaved(true);
@@ -146,7 +148,8 @@ export function useMealSheet(day: string) {
             draft={draft}
             saved={saved}
             onClose={close}
-            onAgain={(next) => draft.photo && void analyze(draft.photo, [...draft.notes, ...removedNote(draft, next.items), ...next.notes], { draft, name: next.name, items: next.items })}
+            onSaved={onSaved}
+            onAgain={(next) => draft.photo && void analyze(draft.photo, [...draft.notes, ...removedNote(draft, next.items), ...next.notes], { draft, day: next.day, name: next.name, items: next.items })}
             onDelete={() => {
               removeDoc("meal", draft.id);
               toast("Comida borrada");
@@ -159,9 +162,11 @@ export function useMealSheet(day: string) {
   };
 }
 
-function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onAgain: (next: { notes: string[]; name: string; items: DraftItem[] }) => void; onDelete: () => void }) {
+function MealEditor({ draft, saved, onClose, onSaved, onAgain, onDelete }: { draft: MealDraft; saved: boolean; onClose: () => void; onSaved?: ((day: string) => void) | undefined; onAgain: (next: { notes: string[]; day: string; name: string; items: DraftItem[] }) => void; onDelete: () => void }) {
   const { saveMeal } = useTraining();
   const toast = useToast();
+  const [day, setDay] = useState(draft.day);
+  const today = dayKey(new Date());
   const [name, setName] = useState(draft.name);
   const [items, setItems] = useState(draft.items);
   const [note, setNote] = useState("");
@@ -175,13 +180,14 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
   const save = () => {
     saveMeal({
       id: draft.id,
-      day: draft.day,
-      eatenAt: draft.eatenAt,
+      day,
+      eatenAt: eatenAtFor(day, draft),
       name: name.trim() || "Comida",
       source: draft.source,
       items: items.map(({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin, seenGrams }) => ({ name: label, grams, kcal, protein, carbs, fat, fiber, foodId, origin, ...(seenGrams === undefined ? {} : { seenGrams }) })),
     });
-    toast(`${name.trim() || "Comida"} guardada: ${totals.kcal} kcal`);
+    toast(`${name.trim() || "Comida"} guardada${day === today ? "" : ` (${dayName(day, today).toLowerCase()})`}: ${totals.kcal} kcal`);
+    onSaved?.(day);
     onClose();
   };
 
@@ -256,7 +262,7 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
                 aria-label="Dato para afinar"
                 className="h-12 w-full min-w-0 rounded-full bg-fill-3 px-4 text-body outline-none placeholder:text-label-3"
               />
-              <Button block disabled={answers().length === 0} onClick={() => onAgain({ notes: answers(), name: name.trim() || draft.name, items })}>
+              <Button block disabled={answers().length === 0} onClick={() => onAgain({ notes: answers(), day, name: name.trim() || draft.name, items })}>
                 Recalcular
               </Button>
             </section>
@@ -264,6 +270,20 @@ function MealEditor({ draft, saved, onClose, onAgain, onDelete }: { draft: MealD
 
           <ListSection>
             <FieldRow label="Nombre" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+            <ListRow
+              title={dayName(day, today)}
+              subtitle="Día en que la comiste"
+              trailing={
+                <span className="flex gap-1.5">
+                  <IconButton label="Un día antes" onClick={() => setDay(shiftDay(day, -1))}>
+                    <IconChevronLeft size={20} strokeWidth={2.4} />
+                  </IconButton>
+                  <IconButton label="Un día después" disabled={day >= today} onClick={() => setDay(shiftDay(day, 1))}>
+                    <IconChevronRight size={20} strokeWidth={2.4} />
+                  </IconButton>
+                </span>
+              }
+            />
           </ListSection>
 
           <section className="grid gap-2">

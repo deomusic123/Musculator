@@ -523,6 +523,8 @@ export function TrainingStoreProvider({ children }: { children: ReactNode }) {
     };
     const online = () => void refresh();
     const timer = window.setInterval(() => {
+      // Con la app abierta a medianoche, el agua tiene que pasar al dia nuevo.
+      setToday(dayKey(new Date()));
       if (queue.current.length > 0) void flush();
     }, 30_000);
     document.addEventListener("visibilitychange", wake);

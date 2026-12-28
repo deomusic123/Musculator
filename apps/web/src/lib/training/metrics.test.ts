@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { WorkoutRecord } from "@musculator/contracts";
 import { matchCommonFoods } from "../server/common-foods";
-import { entryVolume, inferBiomechanicalAxes } from "./metrics";
+import { dayName, eatenAtFor, entryVolume, inferBiomechanicalAxes, shiftDay } from "./metrics";
 import { plateRange } from "./plate";
 
 const NOW = new Date("2026-12-20T18:00:00Z").getTime();
@@ -28,4 +28,14 @@ test("rango del plato: contiene el total y es mas angosto que sumar extremos", (
 test("alimentos de todos los dias: se encuentran por el nombre en español", () => {
   for (const name of ["Leche entera", "Arroz blanco cocido", "Pechuga de pollo a la plancha", "Banana"]) assert.ok(matchCommonFoods(name).length > 0, name);
   assert.deepEqual(matchCommonFoods("de la"), []);
+});
+
+test("cambiar el dia de una comida mueve la fecha y la hora juntas", () => {
+  const now = new Date(2026, 11, 28, 13, 40);
+  const from = { day: "2026-12-28", eatenAt: new Date(2026, 11, 28, 13, 5).toISOString() };
+  assert.equal(eatenAtFor("2026-12-28", from, now), from.eatenAt);
+  assert.equal(eatenAtFor("2026-12-25", from, now), new Date(2026, 11, 25, 12).toISOString());
+  assert.equal(eatenAtFor("2026-12-28", { day: "2026-12-25", eatenAt: new Date(2026, 11, 25, 12).toISOString() }, now), now.toISOString());
+  assert.equal(shiftDay("2027-01-01", -1), "2026-12-31");
+  assert.deepEqual(["2026-12-28", "2026-12-27", "2026-12-25"].map((day) => dayName(day, "2026-12-28")), ["Hoy", "Ayer", "Viernes 25"]);
 });

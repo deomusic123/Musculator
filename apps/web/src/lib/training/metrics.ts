@@ -8,7 +8,7 @@ import type {
   WorkoutDraftSet,
   WorkoutRecord,
 } from "@musculator/contracts";
-import { findExercise, isAssisted } from "@musculator/domain";
+import { dayKey, findExercise, isAssisted } from "@musculator/domain";
 
 /* Pure derivations shared by every screen. No React, no I/O. */
 
@@ -146,6 +146,28 @@ export function formatTime(value: string) {
 
 export function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export function shiftDay(day: string, amount: number) {
+  const date = new Date(`${day}T12:00:00`);
+  date.setDate(date.getDate() + amount);
+
+  return dayKey(date);
+}
+
+/** "Hoy", "Ayer" o "Viernes 25". */
+export function dayName(day: string, today: string) {
+  if (day === today) return "Hoy";
+  if (day === shiftDay(today, -1)) return "Ayer";
+
+  return capitalize(new Date(`${day}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric" }).replace(",", ""));
+}
+
+/** Si no cambia de dia conserva su hora; si pasa a hoy, la de ahora; a otro dia, el mediodia. */
+export function eatenAtFor(day: string, from: { day: string; eatenAt: string }, now = new Date()) {
+  if (day === from.day) return from.eatenAt;
+
+  return (day === dayKey(now) ? now : new Date(`${day}T12:00:00`)).toISOString();
 }
 
 export function initials(name: string | undefined) {
