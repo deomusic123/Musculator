@@ -1,6 +1,6 @@
 "use client";
 
-import { completeDays, dayKey, mealTotals } from "@musculator/domain";
+import { completeDays, mealTotals } from "@musculator/domain";
 import { useMemo, useState } from "react";
 import { ObjectBars } from "@/components/charts/object-bars";
 import { Screen } from "@/components/shell/screen";
@@ -12,23 +12,16 @@ import { IconCamera, IconChevronLeft, IconChevronRight } from "@/components/ui/i
 import { ListRow, ListSection, SectionTitle } from "@/components/ui/list";
 import { MealImage, Thumb } from "@/components/ui/object";
 import { useTraining } from "@/lib/store/training-store";
-import { capitalize, formatNumber, formatTime } from "@/lib/training/metrics";
+import { dayName, formatNumber, formatTime, shiftDay } from "@/lib/training/metrics";
 import { cn } from "@/lib/ui/cn";
 import { glowFor, mealPictures } from "@/lib/ui/objects";
-
-const shift = (day: string, amount: number) => {
-  const date = new Date(`${day}T12:00:00`);
-  date.setDate(date.getDate() + amount);
-
-  return dayKey(date);
-};
 
 export function NutritionScreen() {
   const { data, today, day, targets, saveDay, setProfileOpen } = useTraining();
   const [picked, setPicked] = useState<string | null>(null);
   const current = picked ?? today;
   const isToday = current === today;
-  const sheet = useMealSheet(current);
+  const sheet = useMealSheet((saved) => setPicked(saved === today ? null : saved));
   const meals = data.meals.filter((meal) => meal.day === current);
   const totals = mealTotals(meals);
   const left = targets ? targets.kcal - totals.kcal : null;
@@ -36,19 +29,19 @@ export function NutritionScreen() {
   const week = useMemo(() => {
     if (!today) return [];
     return Array.from({ length: 7 }, (_, index) => {
-      const key = shift(today, index - 6);
+      const key = shiftDay(today, index - 6);
       return { key, ...mealTotals(data.meals.filter((meal) => meal.day === key)) };
     });
   }, [data.meals, today]);
   const { complete: logged, partial } = useMemo(() => {
     if (!today) return { complete: [], partial: 0 };
-    return completeDays(data.meals.filter((meal) => meal.day >= shift(today, -7)), today, targets?.kcal);
+    return completeDays(data.meals.filter((meal) => meal.day >= shiftDay(today, -7)), today, targets?.kcal);
   }, [data.meals, targets?.kcal, today]);
   const scale = Math.max(targets?.kcal ?? 0, ...week.map((item) => item.kcal), 1);
 
   if (!today) return <Screen title="Comida">{null}</Screen>;
 
-  const title = isToday ? "Comida de hoy" : current === shift(today, -1) ? "Ayer" : capitalize(new Date(`${current}T12:00:00`).toLocaleDateString("es-AR", { weekday: "long", day: "numeric" }).replace(",", ""));
+  const title = isToday ? "Comida de hoy" : dayName(current, today);
 
   const last = [...meals].sort((left, right) => left.eatenAt.localeCompare(right.eatenAt)).at(-1);
   const pictures = last ? mealPictures(last) : ["plato-vacio"];
@@ -60,15 +53,20 @@ export function NutritionScreen() {
       glow={glowFor(picture)}
       actions={
         <>
-          <IconButton label="Día anterior" onClick={() => setPicked(shift(current, -1))}>
+          <IconButton label="Día anterior" onClick={() => setPicked(shiftDay(current, -1))}>
             <IconChevronLeft size={20} strokeWidth={2.4} />
           </IconButton>
-          <IconButton label="Día siguiente" disabled={isToday} onClick={() => setPicked(shift(current, 1) === today ? null : shift(current, 1))}>
+          <IconButton label="Día siguiente" disabled={isToday} onClick={() => setPicked(shiftDay(current, 1) === today ? null : shiftDay(current, 1))}>
             <IconChevronRight size={20} strokeWidth={2.4} />
           </IconButton>
         </>
       }
     >
+      {isToday ? null : (
+        <Button block variant="tinted" onClick={() => setPicked(null)}>
+          Volver a hoy
+        </Button>
+      )}
       <section>
         <MealImage names={pictures} className="-mt-2 mb-3 h-[min(27dvh,230px)]" />
         <p className="big-number -ml-1 text-[84px]">
